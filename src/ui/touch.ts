@@ -1,0 +1,24 @@
+/** Phone controls: the left thumb slides to steer, the right thumb rests on the pedals. Sliding up from the throttle goes flat out. */
+import type { Game } from '../game/game'
+import type { Missions } from '../game/missions'
+import type { Score } from '../game/score'
+import { cls, h, icon } from './dom'
+import { t } from './i18n'
+export class Touch {
+  readonly root: HTMLElement; on = false; private left = h('div.t-left'); private bar = h('div.t-bar', null, h('i')); private gas: HTMLElement; private x0 = 0; private id = -1; private gid = -1; private gy = 0; private steer = 0
+  constructor(private game: Game, private score: Score, private mis: Missions) {
+    const T = game.input.touch, tile = (c: string, ic: string, g: string) => h('div.t-b.' + c, null, h('div.tile.num.g-' + g, null, h('span.tx.ic', null, icon(ic)))), hold = (e: HTMLElement, f: (on: boolean) => void) => { const u = () => { e.classList.remove('dn'); f(false) }; e.addEventListener('pointerdown', q => { q.preventDefault(); e.setPointerCapture(q.pointerId); e.classList.add('dn'); f(true) }); e.addEventListener('pointerup', u); e.addEventListener('pointercancel', u); return e }
+    const L = this.left; L.append(this.bar); L.addEventListener('pointerdown', e => { if (this.id >= 0) return; this.id = e.pointerId; L.setPointerCapture(e.pointerId); this.x0 = e.clientX; this.bar.style.transform = `translate(${e.clientX}px,${e.clientY}px)`; L.classList.add('dn') })
+    L.addEventListener('pointermove', e => { if (e.pointerId !== this.id) return; const R = Math.max(46, innerHeight * .17), d = Math.max(-1, Math.min(1, (e.clientX - this.x0) / R)); if (Math.abs(e.clientX - this.x0) > R) this.x0 = e.clientX - Math.sign(d) * R; this.steer = Math.sign(d) * Math.pow(Math.abs(d), 1.35); T.steer = -this.steer; (this.bar.firstChild as HTMLElement).style.transform = `rotate(${(d * 32).toFixed(1)}deg)` })
+    const lu = (e: PointerEvent) => { if (e.pointerId !== this.id) return; this.id = -1; T.steer = 0; L.classList.remove('dn'); (this.bar.firstChild as HTMLElement).style.transform = '' }; L.addEventListener('pointerup', lu); L.addEventListener('pointercancel', lu)
+    const g = this.gas = tile('t-gas', 'up', 'orange'); g.addEventListener('pointerdown', e => { e.preventDefault(); this.gid = e.pointerId; this.gy = e.clientY; g.setPointerCapture(e.pointerId); T.throttle = 1; g.classList.add('dn') }); g.addEventListener('pointermove', e => { if (e.pointerId === this.gid) { T.boost = this.gy - e.clientY > 34; cls(g, 'max', T.boost) } }); const gu = () => { this.gid = -1; T.throttle = 0; T.boost = false; g.classList.remove('dn', 'max') }; g.addEventListener('pointerup', gu); g.addEventListener('pointercancel', gu)
+    const brake = hold(tile('t-brake', 'brake', 'ink'), on => { T.brake = on ? 1 : 0; T.handbrake = on && Math.abs(T.steer) > .55 && T.throttle > 0 }), tap = (e: HTMLElement, f: () => void) => { hold(e, on => { if (on) f() }); return e }
+    this.root = h('div.touch', null, L, g, brake, tap(tile('t-hop', 'hop', 'white'), () => game.input.fire('hop')), tap(tile('t-bell', 'bell', 'white'), () => game.input.fire('bell')), h('button.t-ans', { onclick: () => { this.score.answer() } }, h('b', null, t('answer'))), h('div.t-top', null, h('button', { onclick: () => game.input.fire('map') }, icon('star')), h('button', { onclick: () => game.input.fire('camera') }, icon('camera')), h('button', { onclick: () => game.input.fire('pause') }, icon('pause'))), h('div.t-turn', null, h('b', null, t('rotate'))))
+    const en = (on: boolean) => { if (this.on === on) return; this.on = on; document.getElementById('ui')!.classList.toggle('is-touch', on); (game as any).ui && ((game as any).ui.hud.touch = on); if (on) game.input.device = 'touch'; dispatchEvent(new Event('resize')) }; this.set = en; this.relang()
+    addEventListener('touchstart', () => en(true), { passive: true }); addEventListener('keydown', () => en(false)); if (matchMedia('(pointer:coarse)').matches) queueMicrotask(() => en(true))
+  }
+  private set: (on: boolean) => void
+  /** for tests */ force(on: boolean) { this.set(on) }
+  relang() { this.root.querySelector('.t-turn b')!.textContent = t('rotate'); const L: Record<string, string> = { 't-hop': 'k_hop', 't-bell': 'k_bell', 't-gas': 'k_go', 't-brake': 'k_brake' }; for (const k in L) this.root.querySelector('.' + k)!.setAttribute('aria-label', t(L[k])); this.root.querySelectorAll('.t-top button').forEach((b, i) => b.setAttribute('aria-label', t(['map', 'k_cam', 'pause'][i]))) }
+  update() { if (!this.on) return; cls(this.root, 'off', this.game.mode !== 'play'); const a = this.root.querySelector('.t-ans')!; cls(a, 'on', !!this.score.answerable && this.game.player.state === 'ride'); if (a.textContent !== t('answer')) a.firstChild!.textContent = t('answer'); void this.mis }
+}

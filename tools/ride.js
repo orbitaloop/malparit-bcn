@@ -1,0 +1,5 @@
+// Test ride inside the page: window.ride({t: seconds, keys: fn(t) -> {throttle,brake,steer,handbrake,boost}}) runs the simulation at 60 Hz without drawing.
+window.ride = ({ t = 5, keys, every = .5 }) => { const g = window.game, I = g.input, log = [], up = I.update.bind(I); const ev = []; const off = ['crash', 'recover', 'propHit'].map(k => g.ctx.events.on(k, p => ev.push([k, p.cause ?? p.kind ?? '', +(p.speed ?? 0).toFixed(1), +T.toFixed(2)]))); let T = 0, next = 0
+  const r = g.engine.render; g.engine.render = () => { }; I.update = () => { Object.assign(I, { throttle: 0, brake: 0, steer: 0, handbrake: false, boost: false, lookX: 0, lookY: 0 }, keys?.(T, g.player) ?? {}) }
+  while (T < t) { g.frame(1 / 60); T += 1 / 60; if (T >= next) { next += every; const p = g.player; log.push([+T.toFixed(1), +p.pos.x.toFixed(1), +p.pos.z.toFixed(1), +p.pos.y.toFixed(2), +p.kmh.toFixed(1), +(p.yaw * 57.3).toFixed(0), +(p.lean * 57.3).toFixed(0), p.ground, p.state, +p.energy.toFixed(2), p.airborne ? 'air' : '']) } }
+  I.update = up; g.engine.render = r; off.forEach(f => f()); return JSON.stringify({ log, ev: ev.slice(0, 30) }) }

@@ -1,0 +1,57 @@
+# Development
+
+`npm run dev` starts the development server on port 5199 (no hot reload: reload by hand). `npx tsc --noEmit` checks the types.
+
+## Test parameters
+
+`/?play=1` skips the title. `hour=17.5`, `x= z= yaw=` (metres from Plaça de Catalunya, x east, z south), `q=low|medium|high|ultra`. `no=` leaves modules out: b buildings, s street furniture and trees, a people and traffic, u interface, n sound. `ai=` leaves parts of the street life out: p people, t traffic, k parked vehicles, g police, c cycles. `nowarm` skips the preparation of the shaders.
+
+## Checks
+
+The browser tests go through `tools/shot.mjs`, which starts Chrome with the real graphics chip and puts the runs in a queue so that they never pile up. **It only works on an Apple silicon Mac for now** (path of Chrome, Metal, `sysctl`): on another system, change the first lines of that file. It uses the Chrome of puppeteer if there is one (`npx puppeteer browsers install chrome`), else the installed Google Chrome. The development server must be running.
+
+| Command | What it proves |
+| --- | --- |
+| `npx tsc --noEmit` | types |
+| `tools/t_police.sh` | chases with an automatic rider: share of escapes, falls of the police, speed at which the caps come |
+| `node tools/ai-lab.mjs tools/scen/ghost.js ghost` | police vehicles never go through trees, walls or cars (must be 0 %) |
+| `tools/t_nan.sh`, `tools/t_where.sh` | one invalid pixel stays one pixel; no invalid pixel while riding |
+| `tools/t_long.sh` | long ride: speed, memory, draw calls |
+| `node --no-warnings tools/audio_names.mjs` | every sound used in the code exists, every line has a voice |
+
+Three more are pieces of JavaScript run inside the page: `tools/flash.js` (no empty picture when the resolution changes), `tools/glerr.js` (no WebGL error while riding, and the name of the object if there is one), `tools/hitch.js` (long frames and what caused them). `tools/ai-page.js` gives them an automatic rider. For example, 12 seconds of riding while watching for WebGL errors:
+
+```bash
+node tools/shot.mjs "http://localhost:5199/?play=1&x=-300&z=-430" shots/x.png --eval "$(cat tools/ai-page.js tools/glerr.js); glerr(12)"
+```
+
+## Lessons that cost time
+
+- Anything that divides in a shader can give an invalid pixel, and the bloom spreads it into a black square. `mpFinite` in `src/core/engine.ts` contains it, but fix the source too. `isnan()` is removed by the compiler on Metal.
+- Resize the picture before drawing it, never after: resizing empties the canvas.
+- The coast is corrected by `Streetscape.prepare` before monuments and buildings copy the terrain, otherwise a concrete floor covers the beaches.
+- Shaders are compiled behind the loading bar (`Engine.warm`). A new kind of material that only appears during play will cause a stutter.
+
+## Rebuilding the city
+
+Not needed to play or to change the game. Python 3.13, about 5 GB of disk, and a few hours because the public servers are slow:
+
+```bash
+python3.13 -m venv .venv
+.venv/bin/pip install -r pipeline/requirements.txt
+cd pipeline
+for what in cadastre cadastre_b dtm trees; do ../.venv/bin/python fetch.py $what; done
+mkdir -p ../raw/osmfr && curl -L -o ../raw/osmfr/barcelona.osm.pbf https://download.openstreetmap.fr/extracts/europe/spain/catalunya/barcelona-latest.osm.pbf
+../.venv/bin/python osm_pbf.py
+./rebuild.sh
+../.venv/bin/python furniture_zones.py
+../.venv/bin/python horizon_osm.py && ../.venv/bin/python horizon.py
+```
+
+`fetch.py` keeps what it already has: run it again if a server refused some tiles. The other parts are separate: facades (`facades_cut.py`), monuments (`landmarks_build.sh`), vehicles (`vehicles/build_cars.sh`, `vehicles/build_bikes.sh`), characters (`characters_fetch.py`, `characters_tex.py`, then `tools/chars-*.mjs`), sound (`voices_fetch.py`, then `voices.py`, needs `ffmpeg`). This sequence was run piece by piece while the game was made, never in one go on a clean computer: expect a few stones on the road.
+
+## Still to do
+
+1. Over budget: old town (about 6.8 ms for the buildings, limit 5), sea seen from the beach (1.5 ms, limit 1), draw calls in some squares (up to 1143, limit 900).
+2. Untested: Safari, Firefox, gamepad, and all the missions in full traffic.
+3. Levels of detail of the buildings change without a cross-fade.

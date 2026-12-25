@@ -1,0 +1,731 @@
+{
+ "avatars": [
+  {
+   "id": "laia",
+   "src": "Female_Adult_01",
+   "name": "Laia",
+   "archetype": "local",
+   "langs": [
+    "ca",
+    "es"
+   ],
+   "age": "adult",
+   "walk": [
+    "walk",
+    "walk2",
+    "walk_sure"
+   ],
+   "hero": true,
+   "tint": {
+    "top": 0.92,
+    "bottom": 0.8,
+    "hair": 0.85,
+    "pat": "shirt",
+    "hairs": "any",
+    "shorts": 2
+   },
+   "neck": [
+    [
+     0,
+     1.1
+    ],
+    [
+     0.42,
+     1.0
+    ],
+    [
+     0.54,
+     0.81
+    ],
+    [
+     0.67,
+     0.67
+    ],
+    [
+     1.0,
+     0.61
+    ]
+   ]
+  },
+  {
+   "id": "carme",
+   "src": "Business_Female_03",
+   "name": "Senyora Carme",
+   "archetype": "elder",
+   "langs": [
+    "ca",
+    "es"
+   ],
+   "age": "old",
+   "walk": [
+    "walk_slow",
+    "stroll"
+   ],
+   "tint": {
+    "top": 0.85,
+    "bottom": 0.75,
+    "hair": 0.65,
+    "hairs": "old",
+    "pat": "suit"
+   }
+  },
+  {
+   "id": "mireia",
+   "src": "Female_Adult_03",
+   "name": "Mireia",
+   "archetype": "local",
+   "langs": [
+    "ca",
+    "es"
+   ],
+   "age": "adult",
+   "walk": [
+    "walk",
+    "walk3",
+    "walk4"
+   ],
+   "tint": {
+    "top": 0.92,
+    "bottom": 0.7,
+    "hair": 0.55,
+    "pat": "tee",
+    "hairs": "dark"
+   }
+  },
+  {
+   "id": "nuria",
+   "src": "Female_Adult_08",
+   "name": "Nuria",
+   "archetype": "student",
+   "langs": [
+    "es",
+    "ca"
+   ],
+   "age": "young",
+   "walk": [
+    "walk2",
+    "walk_cool",
+    "walk4"
+   ],
+   "hero": true,
+   "tint": {
+    "top": 0.9,
+    "bottom": 0.7,
+    "hair": 0.75,
+    "hairs": "any"
+   }
+  },
+  {
+   "id": "jana",
+   "src": "Female_Adult_12",
+   "name": "Jana",
+   "archetype": "skater",
+   "langs": [
+    "ca",
+    "es"
+   ],
+   "age": "young",
+   "walk": [
+    "walk_cool",
+    "walk4",
+    "walk2"
+   ],
+   "tint": {
+    "top": 0.9,
+    "bottom": 0.7,
+    "hair": 0.8,
+    "hairs": "any",
+    "pat": "hoodie"
+   }
+  },
+  {
+   "id": "emma",
+   "src": "Female_Adult_17",
+   "name": "Emma",
+   "archetype": "tourist",
+   "langs": [
+    "en"
+   ],
+   "age": "young",
+   "walk": [
+    "stroll",
+    "walk3",
+    "walk4"
+   ],
+   "tint": {
+    "top": 0.92,
+    "bottom": 0.7,
+    "hair": 0.8,
+    "pat": "tee",
+    "hairs": "any",
+    "shorts": 2
+   },
+   "neck": [
+    [
+     0,
+     1.1
+    ],
+    [
+     0.45,
+     1.0
+    ],
+    [
+     0.55,
+     0.8
+    ],
+    [
+     0.76,
+     0.65
+    ],
+    [
+     1.0,
+     0.63
+    ]
+   ]
+  },
+  {
+   "id": "kimberly",
+   "src": "Female_Party_01",
+   "name": "Kimberly",
+   "archetype": "party",
+   "langs": [
+    "en"
+   ],
+   "age": "young",
+   "walk": [
+    "walk_diva",
+    "walk_drunk",
+    "stroll"
+   ],
+   "tint": {
+    "top": 0.9,
+    "bottom": 0.6,
+    "hair": 0.8,
+    "pat": "tee",
+    "hairs": "any"
+   },
+   "botmin": 0.62
+  },
+  {
+   "id": "yasmina",
+   "src": "Female_Party_02",
+   "name": "Yasmina",
+   "archetype": "party",
+   "langs": [
+    "es",
+    "fr"
+   ],
+   "age": "young",
+   "walk": [
+    "walk_diva",
+    "walk_cool",
+    "walk2"
+   ],
+   "tint": {
+    "top": 0.9,
+    "bottom": 0.7,
+    "hair": 0.5,
+    "hairs": "dark"
+   }
+  },
+  {
+   "id": "abena",
+   "src": "Business_Female_01",
+   "name": "Abena",
+   "archetype": "business",
+   "langs": [
+    "fr",
+    "es"
+   ],
+   "age": "adult",
+   "walk": [
+    "walk_fast",
+    "walk",
+    "walk_diva"
+   ],
+   "tint": {
+    "top": 0.9,
+    "bottom": 0.7,
+    "hair": 0.2,
+    "hairs": "black",
+    "pat": "suit"
+   }
+  },
+  {
+   "id": "marta",
+   "src": "Sports_Female_02",
+   "name": "Marta",
+   "archetype": "runner",
+   "langs": [
+    "ca",
+    "es"
+   ],
+   "age": "young",
+   "walk": [
+    "jog",
+    "walk_fast"
+   ],
+   "tint": {
+    "top": 0.9,
+    "bottom": 0.6,
+    "hair": 0.7,
+    "hairs": "any",
+    "pat": "sport"
+   }
+  },
+  {
+   "id": "chef",
+   "src": "Chef_Female_01",
+   "name": "Xef Montse",
+   "archetype": "chef",
+   "langs": [
+    "ca",
+    "es"
+   ],
+   "age": "adult",
+   "walk": [
+    "walk_fast",
+    "walk"
+   ],
+   "tint": {}
+  },
+  {
+   "id": "kevin",
+   "src": "Male_Adult_01",
+   "name": "Kevin",
+   "archetype": "tourist",
+   "langs": [
+    "en"
+   ],
+   "age": "adult",
+   "walk": [
+    "stroll",
+    "walk3",
+    "walk_funny"
+   ],
+   "tint": {
+    "top": 0.85,
+    "bottom": 0.85,
+    "hair": 0.7,
+    "hairs": "any"
+   }
+  },
+  {
+   "id": "josep",
+   "src": "Male_Adult_03",
+   "name": "Senyor Josep",
+   "archetype": "elder",
+   "langs": [
+    "ca",
+    "es"
+   ],
+   "age": "old",
+   "walk": [
+    "walk_slow",
+    "stroll"
+   ],
+   "tint": {
+    "top": 0.7,
+    "bottom": 0.7,
+    "hair": 0.45,
+    "hairs": "old",
+    "pat": "suit"
+   }
+  },
+  {
+   "id": "dani",
+   "src": "Male_Adult_04",
+   "name": "Dani",
+   "archetype": "student",
+   "langs": [
+    "es",
+    "ca"
+   ],
+   "age": "young",
+   "walk": [
+    "walk_cool",
+    "walk2",
+    "walk4"
+   ],
+   "hero": true,
+   "tint": {
+    "top": 0.85,
+    "bottom": 0.8,
+    "hair": 0.25,
+    "hairs": "black",
+    "shorts": 1,
+    "pat": "hoodie"
+   }
+  },
+  {
+   "id": "marc",
+   "src": "Male_Adult_08",
+   "name": "Marc",
+   "archetype": "local",
+   "langs": [
+    "ca",
+    "es"
+   ],
+   "age": "adult",
+   "walk": [
+    "walk",
+    "walk_fast",
+    "walk4"
+   ],
+   "hero": true,
+   "tint": {
+    "top": 0.92,
+    "bottom": 0.8,
+    "hair": 0.75,
+    "pat": "shirt",
+    "hairs": "any",
+    "shorts": 1
+   }
+  },
+  {
+   "id": "arnau",
+   "src": "Male_Adult_11",
+   "name": "Arnau",
+   "archetype": "local",
+   "langs": [
+    "ca",
+    "es"
+   ],
+   "age": "adult",
+   "walk": [
+    "walk2",
+    "walk4",
+    "walk_cool"
+   ],
+   "tint": {
+    "top": 0.92,
+    "bottom": 0.8,
+    "hair": 0.8,
+    "pat": "tee",
+    "hairs": "any",
+    "shorts": 1
+   }
+  },
+  {
+   "id": "moussa",
+   "src": "Male_Adult_12",
+   "name": "Moussa",
+   "archetype": "local",
+   "langs": [
+    "fr",
+    "es"
+   ],
+   "age": "adult",
+   "walk": [
+    "walk_cool",
+    "walk4",
+    "walk2"
+   ],
+   "tint": {
+    "top": 0.6,
+    "bottom": 0.7,
+    "hair": 0.15,
+    "hairs": "black",
+    "shorts": 1
+   }
+  },
+  {
+   "id": "ramon",
+   "src": "Male_Adult_14",
+   "name": "Ramon",
+   "archetype": "elder",
+   "langs": [
+    "es",
+    "ca"
+   ],
+   "age": "old",
+   "walk": [
+    "walk3",
+    "walk_slow",
+    "stroll"
+   ],
+   "tint": {
+    "top": 0.92,
+    "bottom": 0.85,
+    "hair": 0.6,
+    "pat": "shirt",
+    "hairs": "old",
+    "shorts": 1
+   }
+  },
+  {
+   "id": "lars",
+   "src": "Male_Adult_16",
+   "name": "Lars",
+   "archetype": "tourist",
+   "langs": [
+    "de",
+    "en"
+   ],
+   "age": "young",
+   "walk": [
+    "stroll",
+    "walk",
+    "walk4"
+   ],
+   "tint": {
+    "top": 0.92,
+    "bottom": 0.8,
+    "hair": 0,
+    "pat": "tee",
+    "hairs": "any",
+    "shorts": 1
+   }
+  },
+  {
+   "id": "wei",
+   "src": "Business_Male_02",
+   "name": "Wei",
+   "archetype": "business",
+   "langs": [
+    "es",
+    "en"
+   ],
+   "age": "adult",
+   "walk": [
+    "walk_fast",
+    "walk"
+   ],
+   "tint": {
+    "top": 0.7,
+    "bottom": 0.6,
+    "hair": 0.15,
+    "hairs": "black",
+    "pat": "suit"
+   }
+  },
+  {
+   "id": "cambrer",
+   "src": "Business_Male_06",
+   "name": "Toni",
+   "archetype": "waiter",
+   "langs": [
+    "es",
+    "ca"
+   ],
+   "age": "adult",
+   "walk": [
+    "walk_fast",
+    "walk"
+   ],
+   "tint": {
+    "hair": 0.7,
+    "hairs": "dark"
+   }
+  },
+  {
+   "id": "culer",
+   "src": "Sports_Male_02",
+   "name": "Pau",
+   "archetype": "fan",
+   "langs": [
+    "ca",
+    "es"
+   ],
+   "age": "young",
+   "walk": [
+    "walk_cool",
+    "walk_funny",
+    "walk2"
+   ],
+   "tint": {
+    "hair": 0.8,
+    "hairs": "any"
+   }
+  },
+  {
+   "id": "runner",
+   "src": "Sports_Male_04",
+   "name": "Oriol",
+   "archetype": "runner",
+   "langs": [
+    "ca",
+    "es"
+   ],
+   "age": "young",
+   "walk": [
+    "jog",
+    "run"
+   ],
+   "tint": {
+    "top": 0.9,
+    "bottom": 0.8,
+    "hair": 0.8,
+    "hairs": "any",
+    "pat": "sport"
+   }
+  },
+  {
+   "id": "paleta",
+   "src": "Construction_Male_08",
+   "name": "Paco",
+   "archetype": "worker",
+   "langs": [
+    "es"
+   ],
+   "age": "adult",
+   "walk": [
+    "walk3",
+    "walk"
+   ],
+   "tint": {}
+  },
+  {
+   "id": "rider",
+   "src": "Delivery_Male_01",
+   "name": "Bruno",
+   "archetype": "delivery",
+   "langs": [
+    "it",
+    "es"
+   ],
+   "age": "young",
+   "walk": [
+    "walk_fast",
+    "walk_cool"
+   ],
+   "tint": {}
+  },
+  {
+   "id": "guardia1",
+   "src": "Police_Male_05",
+   "name": "Agent Vila",
+   "archetype": "police",
+   "langs": [
+    "ca",
+    "es"
+   ],
+   "age": "adult",
+   "walk": [
+    "walk3",
+    "walk"
+   ],
+   "tint": {}
+  },
+  {
+   "id": "guardia2",
+   "src": "Police_Male_01",
+   "name": "Agent Roca",
+   "archetype": "police",
+   "langs": [
+    "ca",
+    "es"
+   ],
+   "age": "adult",
+   "walk": [
+    "walk3",
+    "stroll"
+   ],
+   "tint": {}
+  },
+  {
+   "id": "guardia3",
+   "src": "Pilot_Female_01",
+   "name": "Agent Serra",
+   "archetype": "police",
+   "langs": [
+    "ca",
+    "es"
+   ],
+   "age": "adult",
+   "walk": [
+    "walk",
+    "walk3"
+   ],
+   "tint": {}
+  }
+ ],
+ "anims": [
+  "m_walk_stroll_01",
+  "m_walk_slow_01",
+  "m_walk_fast_01",
+  "m_walk_cool_01",
+  "m_run_neutral",
+  "m_run_slow_01",
+  "m_run_funny_02",
+  "f_walk_neutral",
+  "f_walk_stroll_01",
+  "f_walk_fast_01",
+  "f_walk_cool_01",
+  "f_walk_extremefemale",
+  "f_run_neutral",
+  "f_run_slow_01",
+  "f_run_funny_01",
+  "m_idle_neutral_01",
+  "f_idle_neutral_02",
+  "m_idle_look_around_01",
+  "f_idle_look_around_01",
+  "f_cell_phone_textmessage",
+  "m_cell_phone_talk_01",
+  "m_take_picture",
+  "f_drink_idle",
+  "f_trolley_idle",
+  "f_gestic_talk_angry_01",
+  "m_idle_angry_02",
+  "f_idle_angry_01",
+  "m_idle_shake_arms_01",
+  "m_gestic_listen_deny_04",
+  "f_gestic_listen_deny_03",
+  "m_gestic_shrug_01",
+  "f_gestic_shrug_01",
+  "m_idle_dust_01",
+  "f_idle_dust_01",
+  "f_gestic_laugh_loud",
+  "m_gestic_laugh_loud",
+  "m_cheer_03",
+  "f_cheer_03",
+  "f_crouch_out",
+  "f_sit_chair_breathe_01",
+  "m_sit_chair_idle_dust",
+  "m_sit_chair_breathe_01",
+  "f_walk_drunk",
+  "m_walk_drunk",
+  "f_walk_slow_01",
+  "f_walk_funny_01",
+  "m_walk_funny_01",
+  "m_wave_01",
+  "f_claphands_01",
+  "m_gestic_talk_excited_01",
+  "m_walk_neutral_01",
+  "f_walk_neutral_01",
+  "m_idle_angry_01",
+  "m_idle_scratch_head_02",
+  "f_idle_touch_hair_01",
+  "f_dancing_cool",
+  "m_gestic_talk_neutral_01",
+  "f_gestic_talk_neutral_01",
+  "m_idle_waiting_02",
+  "f_walk_fast_02",
+  "m_walk_fast_02",
+  "m_drink_drinking",
+  "m_idle_neutral_03",
+  "m_idle_neutral_05",
+  "m_idle_neutral_07",
+  "f_idle_neutral_04",
+  "f_idle_neutral_06",
+  "f_idle_move_leg_01",
+  "m_idle_breathe_02",
+  "f_idle_breathe_02",
+  "m_gestic_talk_relaxed_01",
+  "f_gestic_talk_relaxed_01",
+  "m_gestic_talk_self_assured_01",
+  "f_gestic_talk_excited_01",
+  "m_gestic_listen_neutral_01",
+  "f_gestic_listen_neutral_01",
+  "m_gestic_listen_accept_01",
+  "f_gestic_listen_accept_01",
+  "f_hold_bag_idle_01",
+  "f_idle_waiting_01",
+  "m_idle_stretch_arms_01",
+  "f_gestic_laugh_low",
+  "m_gestic_laugh_low",
+  "f_walk_neutral_03",
+  "m_walk_neutral_03",
+  "f_walk_self-assured"
+ ]
+}

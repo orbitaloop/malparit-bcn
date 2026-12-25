@@ -1,0 +1,3 @@
+// Test: puts one invalid pixel (NaN) in the picture, to check that the post-processing survives.
+window.nanDot = (THREE_, v = NaN) => { const g = window.game, T = THREE_, m = new T.Mesh(new T.PlaneGeometry(.02, .02), new T.ShaderMaterial({ vertexShader: 'void main(){ gl_Position = vec4(position.xy*2.+vec2(.4,.1),0.,1.); }', fragmentShader: 'uniform float z; void main(){ gl_FragColor = vec4(vec3(z),1.); }', uniforms: { z: { value: v } }, depthTest: false })); m.frustumCulled = false; m.renderOrder = 999; g.ctx.scene.add(m); return 'ok' }
+window.nanTest = (v = NaN) => import('/node_modules/.vite/deps/three.js').then(T => window.nanDot(T, v)).catch(e => String(e))

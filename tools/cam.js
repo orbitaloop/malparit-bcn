@@ -1,0 +1,2 @@
+// Free camera for tests: cam(x, metresAboveGround, z, lookX, lookAbove, lookZ, fov).
+window.cam = (x, y, z, lx, ly, lz, fov = 55) => { const g = window.game, c = g.ctx.camera; g.freeCam = true; const h = (a, b) => g.city.ground.terrain(a, b); c.up.set(0, 1, 0); c.position.set(x, h(x, z) + y, z); c.lookAt(lx, h(lx, lz) + ly, lz); c.fov = fov; c.updateProjectionMatrix(); return new Promise(r => setTimeout(r, 900)) }

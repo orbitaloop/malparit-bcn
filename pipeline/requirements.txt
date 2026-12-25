@@ -1,0 +1,16 @@
+# Python 3.13. Needed only to rebuild the city, the models or the voices, not to play or to change the game.
+numpy
+scipy
+shapely
+pyproj
+pillow
+requests
+tifffile
+imagecodecs
+osmium
+mapbox_earcut
+embreex
+fonttools
+# voices and songs only
+piper-tts
+pyworld

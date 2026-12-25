@@ -1,0 +1,4 @@
+<!doctype html><canvas id=c></canvas><script type=module>
+import * as THREE from 'three'
+const r=new THREE.WebGLRenderer({canvas:c});const g=r.getContext();const e=g.getExtension('WEBGL_debug_renderer_info')
+document.body.append(JSON.stringify({gpu:g.getParameter(e.UNMASKED_RENDERER_WEBGL),tex:g.getParameter(g.MAX_TEXTURE_SIZE),units:g.getParameter(g.MAX_TEXTURE_IMAGE_UNITS),webgpu:!!navigator.gpu,s3tc:!!g.getExtension('WEBGL_compressed_texture_s3tc'),bptc:!!g.getExtension('EXT_texture_compression_bptc'),astc:!!g.getExtension('WEBGL_compressed_texture_astc'),v:THREE.REVISION}));window.__ready=true</script>

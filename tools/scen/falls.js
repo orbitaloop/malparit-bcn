@@ -1,0 +1,4 @@
+// How long the player stays on the ground, and how many falls follow each other at the same spot.
+const out = []; for (const [name, x, z] of [['catalunya', 0, 60], ['eixample', -300, -500], ['gotic', 520, 420]]) { const s = game.city.safe(x, z); game.teleport(s.x, s.z, s.yaw); life.police.enabled = false; await lab.run(1); let f0 = 0, a = 1, pil = null, next = 0; const L = [], off = [game.ctx.events.on('crash', e => { f0 = lab.T; L.push([e.cause, +e.speed.toFixed(1), game.player.pos.x | 0, game.player.pos.z | 0, null]) }), game.ctx.events.on('recover', () => { if (L.length) L.at(-1)[4] = +(lab.T - f0).toFixed(1) })]
+  await lab.run(60, (T, p) => { if (T > next || !pil) { next = T + 14; a += 1.3; const q = game.city.safe(p.pos.x + Math.sin(a) * 500, p.pos.z + Math.cos(a) * 500); pil = lab.pilot(q.x, q.z, { boost: true }) } return pil(T, p) }); off.forEach(f => f()); out.push(name + ' ' + L.map(q => q.join(' ')).join(' | ')) }
+return '\n' + out.join('\n')

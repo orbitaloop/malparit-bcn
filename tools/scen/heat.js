@@ -1,0 +1,5 @@
+// How fast the stars come: 60 s aiming at pedestrians, then 60 s of ordinary careless riding.
+const out = [], G = life.police
+for (const [name, x, z, yaw] of [['rambla', 130, 260, 2.6], ['eixample', -300, -500, .8], ['born', 1150, 250, 0]]) for (const mode of ['hunt', 'ride']) { const s = game.city.safe(x, z); game.teleport(s.x, s.z, s.yaw); G.reset(); await lab.run(1.5); lab.events(); const T0 = lab.T, at = {}; let hits = 0, a = 1, pil = null, next = 0, caught = 0; const off = [game.ctx.events.on('pedHit', () => hits++), game.ctx.events.on('wanted', e => { at[e.level] ??= (lab.T - T0).toFixed(0) + 's/' + hits + 'hits' }), game.ctx.events.on('caught', () => caught++)]
+  await lab.run(60, (T, p) => { if (mode === 'hunt') return lab.hunt(p); if (T > next || !pil) { next = T + 15; a += .8; const q = game.city.safe(p.pos.x + Math.sin(a) * 400, p.pos.z + Math.cos(a) * 400); pil = lab.pilot(q.x, q.z, {}) } return pil(T, p) }); off.forEach(f => f()); out.push(`${name} ${mode}: hits ${hits} caught ${caught} crimes ${JSON.stringify(G.stats.crimes)} first time at each level ${JSON.stringify(at)}`); G.stats.crimes = {} }
+return '\n' + out.join('\n')

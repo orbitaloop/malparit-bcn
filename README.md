@@ -1,0 +1,79 @@
+# MALPARIT!
+
+**Ride a scooter through the real Barcelona. Knock people over. Nobody dies: they get up and insult you.**
+
+A browser game, half open-world chaos, half love letter to a city. The map is not inspired by Barcelona, it *is* Barcelona: the buildings come from the land registry with their real footprint, number of floors and year, the street trees from the city inventory, and the streets, squares, fountains and hills are where they are. The playable area is about 5 by 6 km, from Montjuïc to Sant Pau and Park Güell, with the old town, the Eixample, Gràcia and the beaches. The accidents are slapstick. The insults come in Catalan, Spanish and the language of the tourist you just hit, with a translation, and you collect them like stickers.
+
+![The title screen above the Sagrada Família](docs/img/title.webp)
+
+| | |
+| --- | --- |
+| ![Riding through a café terrace](docs/img/terrace.webp) | ![The beach](docs/img/beach.webp) |
+| ![A police motorbike has met a tree](docs/img/police.webp) | ![Shops in the Eixample](docs/img/shops.webp) |
+
+## Play
+
+You need [Node.js](https://nodejs.org) 22.12 or later and a computer with a decent graphics chip.
+
+```bash
+git clone https://github.com/orbitaloop/malparit-bcn.git
+cd malparit-bcn
+npm install
+npm run build
+npm run preview -- --port 5200
+```
+
+Then open http://localhost:5200. The game speaks Spanish, Catalan, French and English: it follows the language of your browser (Spanish when it knows none of yours), and you can change it in the settings.
+
+It was developed and tested in Chrome on an Apple Silicon Mac. It also runs in the engine of Safari on the same machine. Phones have touch controls and a light mode, but the game is still heavy for them and nobody has tried it on a real one yet. Firefox, Windows and Linux are untested. Reports are welcome.
+
+## Controls
+
+| Key | Action | Key | Action |
+| --- | --- | --- | --- |
+| `W` `S` or arrows | accelerate, brake | `V` | change vehicle (five of them) |
+| `A` `D` or arrows | steer | `C` | change camera |
+| `Shift` | flat out | `M` | map |
+| `Space` | skid | `I` | album of insults |
+| `E` | hop (kerbs) | `R` | radio |
+| `B` | bell | `O` | photo mode |
+| `G` | answer an insult | `Backspace` | get back on the road |
+| `F` | take a job | `Esc` | pause |
+
+Gamepad support is written but nobody has tested it yet. The police want a word with you: stay out of their sight, or change vehicle while they are not looking.
+
+## What is real and what is not
+
+**Real:** building footprints, floors and years; streets, crossings, lanes, bike racks, bins and drinking fountains; the position and species of street trees; the terrain and the hills on the horizon; the course of the June sun.
+
+**Invented:** the drawing of each facade (its style follows the year, district and height of the building, so your own house will not match window for window), all shop names, the people, the boats and the terrace tables.
+
+## How it works
+
+TypeScript, [three.js](https://threejs.org) and [Rapier](https://rapier.rs), no game engine, no server: everything is a static file.
+
+| Folder | Content |
+| --- | --- |
+| `src/core` | renderer, sky, shadows, colour, input |
+| `src/world` | ground, facades, trees, street furniture, sea, monuments |
+| `src/ai` | pedestrians, traffic, parked vehicles, police |
+| `src/actors` | crowd, riders, ragdolls |
+| `src/game` | riding, falls, missions, score, insults |
+| `src/ui` | title, map, album, photo mode |
+| `src/audio` | sounds, voices, three radio stations |
+| `pipeline` | Python and Node scripts that turn open data into the city |
+| `tools`, `dev` | automatic tests, test pages |
+
+- [docs/DATA.md](docs/DATA.md): formats of the city files.
+- [docs/CONTRACT.md](docs/CONTRACT.md): conventions shared by all the modules.
+- [docs/DEVELOPMENT.md](docs/DEVELOPMENT.md): test parameters, checks, lessons learned, what is left to do.
+
+You do not need the pipeline to play or to change the game: its results are in `public/`.
+
+## Contributing
+
+Bug reports, corrections by people who live there, better insults in your language: open an issue or a pull request. House rules for the insults: rude and funny, never about skin, religion, gender, sexuality, disability or body, and never about origin either (the only exception is a pair of affectionate nicknames that Catalans give to people from Barcelona). Nobody dies and no child is ever hit.
+
+## Licences
+
+Code under the [MIT licence](LICENSE). The map data, voices, characters and fonts have their own open licences: see [CREDITS.md](CREDITS.md). In short: © OpenStreetMap contributors (ODbL), Dirección General del Catastro, Ajuntament de Barcelona, Instituto Geográfico Nacional, Microsoft Rocketbox, Piper voices (CC BY-SA).

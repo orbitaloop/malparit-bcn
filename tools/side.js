@@ -1,0 +1,2 @@
+// Side view of the player for tests: side(angleDeg, dist, height).
+window.side = (a = 60, d = 3, h = .3, fov = 40) => { const g = window.game, p = g.player.pos, y = g.player.yaw + a * Math.PI / 180, c = g.ctx.camera; g.freeCam = true; const t = g.rider.chest; c.up.set(0, 1, 0); c.position.set(t.x + Math.sin(y) * d, t.y + h, t.z + Math.cos(y) * d); c.lookAt(t.x, t.y - .25, t.z); c.fov = fov; c.updateProjectionMatrix(); return new Promise(r => setTimeout(r, 300)) }

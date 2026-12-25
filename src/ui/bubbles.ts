@@ -1,0 +1,39 @@
+/** Speech: paper bubbles attached to the person who shouts. Behind the camera they slide to the border of the picture, on the right side. */
+import * as THREE from 'three'
+import type { Game } from '../game/game'
+import { getInsult, getLine } from '../game/insults'
+import { cls, h, kick } from './dom'
+import { getLang, t, tr, type L4 } from './i18n'
+interface Say { el: HTMLElement; who: HTMLElement; txt: HTMLElement; sub: HTMLElement; tail: HTMLElement; life: number; age: number; ped: number; pos: THREE.Vector3; mode: 'ped' | 'point' | 'load' | 'me'; w: number; h: number; x: number; y: number; level: number; key: string }
+const MAX = 4
+export class Bubbles {
+  readonly root = h('div.bubbles'); private free: Say[] = []; private on: Say[] = []; private v = new THREE.Vector3(); private f = new THREE.Vector3(); private W = 1; private H = 1
+  constructor(private game: Game) {
+    const mk = (): Say => { const who = h('span.b-who'), txt = h('b.b-tx'), sub = h('span.b-tr'), tail = h('i.b-tail'), el = h('div.bub', null, tail, h('div.b-in', null, who, txt, sub)); this.root.append(el); return { el, who, txt, sub, tail, life: 0, age: 0, ped: -1, pos: new THREE.Vector3(), mode: 'point', w: 0, h: 0, x: 0, y: 0, level: 1, key: '' } }
+    for (let k = 0; k < MAX; k++) this.free.push(mk())
+    game.ctx.events.on('insult', e => { const l = getInsult(e.insultId) ?? getLine(e.insultId); if (!l) return; const i = getInsult(e.insultId), who = e.archetype && 'archetype' in e ? t('a_' + (ARCH.has(e.archetype) ? e.archetype : 'local')) : ''; this.say({ who, text: l.text, sub: l.lang === getLang() ? '' : l.translation[getLang()], ped: e.ped, at: e, level: i?.level ?? 2, life: 2.6 + Math.min(1.8, l.text.length * .035) }) })
+    game.ctx.events.on('answer', e => { const l = getInsult(e.insultId); if (l) this.say({ who: t('answer_you'), text: l.text, sub: l.lang === getLang() ? '' : l.translation[getLang()], at: e, me: true, level: 4, life: 2.4 }) })
+  }
+  /** mission characters */
+  line(who: L4, text: L4, at?: { x: number; y: number; z: number } | 'load') { this.say({ who: tr(who), text: tr(text), sub: '', at: at === 'load' ? undefined : at, load: at === 'load', level: 1, calm: true, life: 3.2 + tr(text).length * .045 }) }
+  private say(o: { who: string; text: string; sub: string; ped?: number; at?: { x: number; y: number; z: number }; level: number; life: number; me?: boolean; load?: boolean; calm?: boolean }) {
+    const key = o.me ? 'me' : o.load ? 'load' : o.ped !== undefined && o.ped >= 0 ? 'p' + o.ped : ''; let s = key ? this.on.find(q => q.key === key) : undefined
+    if (!s) { s = this.free.pop(); if (!s) { let k = 0; for (let j = 1; j < this.on.length; j++) if (this.on[j].life - this.on[j].age < this.on[k].life - this.on[k].age) k = j; s = this.on[k]; this.on.splice(k, 1) } this.on.push(s) }
+    s.key = key; s.mode = o.me ? 'me' : o.load ? 'load' : o.ped !== undefined && o.ped >= 0 ? 'ped' : 'point'; s.ped = o.ped ?? -1; if (o.at) s.pos.set(o.at.x, o.at.y, o.at.z); s.life = o.life; s.age = 0; s.level = o.level; s.who.textContent = o.who; s.txt.textContent = o.text; s.sub.textContent = o.sub; s.sub.style.display = o.sub ? '' : 'none'; cls(s.el, 'me', !!o.me); cls(s.el, 'calm', !!o.calm); s.el.style.setProperty('--k', String(o.calm ? .8 : .86 + o.level * .08)); s.el.classList.remove('out'); s.el.style.display = 'block'; kick(s.el, o.level >= 4 && !o.calm ? 'shout' : 'in'); s.w = s.el.offsetWidth; s.h = s.el.offsetHeight; s.x = -1
+  }
+  clear() { for (const s of this.on) { s.el.style.display = 'none'; this.free.push(s) } this.on.length = 0 }
+  update(dt: number) {
+    if (!this.on.length) return; const c = this.game.ctx.camera, life = (this.game as any).life, p = this.game.player; this.W = innerWidth; this.H = innerHeight; const W = this.W, H = this.H; c.getWorldDirection(this.f)
+    for (let k = this.on.length - 1; k >= 0; k--) {
+      const s = this.on[k]; s.age += dt; if (s.age > s.life) { s.el.style.display = 'none'; this.on.splice(k, 1); this.free.push(s); continue } if (s.age > s.life - .16) s.el.classList.add('out')
+      const v = this.v; if (s.mode === 'ped') { const q = life?.people?.position?.(s.ped); if (q) s.pos.set(q.x, q.y + 1.75, q.z); v.copy(s.pos); v.y += .35 } else if (s.mode === 'me' || s.mode === 'load') { v.copy(p.pos); v.y += s.mode === 'me' ? 2.25 : 1.5; if (s.mode === 'load') { v.x += Math.sin(p.yaw) * .8; v.z += Math.cos(p.yaw) * .8 } } else v.copy(s.pos)
+      const dx = v.x - c.position.x, dy = v.y - c.position.y, dz = v.z - c.position.z, depth = dx * this.f.x + dy * this.f.y + dz * this.f.z, dist = Math.hypot(dx, dy, dz); v.project(c); let x = (v.x * .5 + .5) * W, y = (-.5 * v.y + .5) * H; const behind = depth < .3
+      // out of the picture: dock on the border, low, on the side where the person is
+      const m = 14, hw = s.w / 2; let edge = 0; if (behind || x < hw * .4 || x > W - hw * .4) { const right = behind ? dx * -this.f.z + dz * this.f.x > 0 : x > W / 2; edge = right ? 1 : -1; x = right ? W - hw - m : hw + m; y = behind ? H * .60 : Math.min(H * .7, Math.max(H * .3, y)) }
+      x = Math.max(hw + m, Math.min(W - hw - m, x)); const top = y - s.h - 16; let ty = Math.max(H * .12, Math.min(H * .74 - s.h, top)); for (let j = this.on.length - 1; j > k; j--) { const o = this.on[j]; if (Math.abs(o.x - x) < (o.w + s.w) / 2 + 6 && Math.abs(o.y - ty) < Math.max(o.h, s.h) + 6) ty = o.y > H * .4 ? o.y - s.h - 8 : o.y + o.h + 8 }
+      if (s.x < 0) { s.x = x; s.y = ty } else { const q = Math.min(1, dt * (edge ? 9 : 26)); s.x += (x - s.x) * q; s.y += (ty - s.y) * q }
+      s.el.style.transform = `translate3d(${(s.x - hw).toFixed(1)}px,${s.y.toFixed(1)}px,0)`; cls(s.el, 'edge-l', edge < 0); cls(s.el, 'edge-r', edge > 0); void dist
+    }
+  }
+}
+const ARCH = new Set(['local', 'elder', 'tourist', 'business', 'worker', 'waiter', 'party', 'sport', 'police', 'taxi'])
