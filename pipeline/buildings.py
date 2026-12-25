@@ -3,11 +3,13 @@ Output public/data/buildings.bin, one block per 250 m chunk. Format in docs/DATA
 import pickle, json, collections, zlib, sys, time, numpy as np, shapely
 from shapely import STRtree
 from common import *
-import terrain
+import terrain, osm
+from ground import CAR, LANES, num, buried
 T0 = time.time()
 def log(*a): print(f"[{time.time()-T0:5.0f}s]", *a, flush=True)
 CH = 250.0
 STREET, COURT, PARTY, SHAFT = 0, 1, 2, 3
+ROADBED = {"1105301"}
 PORT = {"0591301", "1185901", "1813202", "2112403", "2204301", "1406303"}
 def load():
     P, B = pickle.load(open(RAW / "parts.pkl", "rb"))
@@ -40,6 +42,50 @@ def load():
     geo = np.array(geo, object); sm = shapely.coverage_simplify(geo, 0.35); bad = (shapely.get_type_id(sm) != 3) | shapely.is_empty(sm) | ~shapely.is_valid(sm); sm[bad] = geo[bad]
     log("vertices", shapely.get_num_coordinates(geo).sum(), "->", shapely.get_num_coordinates(sm).sum(), "bad", bad.sum())
     return sm, np.array(rcs), np.array(fl), B
+STREETS = {"residential", "tertiary", "secondary", "primary", "trunk", "unclassified", "living_street", "pedestrian", "tertiary_link", "secondary_link", "primary_link", "trunk_link", "busway"}
+def passages(geo, fl):
+    """Streets that a building stands across: [(corridor, for cars)]. The map marks the real passages under the buildings (Vila Olimpica, Barceloneta, the arches of the old town)"""
+    T = STRtree(geo); out = []; n = [0, 0]
+    def side(p, d):
+        """free width across the street at a point, up to 15 m each way"""
+        w = 0
+        for s in (1, -1):
+            l = shapely.LineString([p, (p[0] - d[1] * 15 * s, p[1] + d[0] * 15 * s)]); q = [shapely.distance(shapely.Point(p), shapely.intersection(l, geo[i])) for i in T.query(l, predicate="intersects")]; w += min(q, default=15)
+        return w
+    for k, t, g in osm.load("roads"):
+        h = t.get("highway")
+        if g.geom_type != "LineString" or h not in STREETS or buried(t) or g.length < 1: continue
+        tag = t.get("tunnel") == "building_passage"; hit = T.query(g, predicate="intersects")
+        if not len(hit): continue
+        car = h not in ("pedestrian", "living_street"); runs = [g] if tag else [r for r in shapely.get_parts(shapely.line_merge(shapely.intersection(g, shapely.union_all(shapely.buffer(geo[hit], .3))))) if r.geom_type == "LineString" and r.length > .8 and (car or r.length < 26)]
+        for r in runs:
+            c = shapely.get_coordinates(r); u = lambda a, b: (b - a) / (np.hypot(*(b - a)) + 1e-9); a, b = u(c[1], c[0]), u(c[-2], c[-1]); W = [side(q + d * 2.5, d) for q, d in ((c[0], a), (c[-1], b)) if not len(T.query(shapely.Point(*(q + d * 2.5)), predicate="within"))]
+            lanes = num(t.get("lanes"), LANES.get(h.replace("_link", ""), 1)); lo = lanes * 3.05 + (2.4 if car else 0) if car else 2.8; w = min(max(min(W, default=lo), lo), lo + 3 if car else 6.)
+            out.append((shapely.LineString([c[0] + a * 1.2, *c, c[-1] + b * 1.2]).buffer(w / 2, cap_style="flat", join_style="mitre"), car)); n[0 if tag else 1] += 1
+    log("streets under buildings", n[0], "streets crossed by a building", n[1]); return out
+def open_streets(geo, rcs, fl):
+    """Cuts the corridor of those streets out of the buildings. What stands above it stays (hang = 1 for a street with cars, 2 for people on foot) when there is a floor to keep"""
+    keep = np.ones(len(geo), bool)
+    for i, (r, n) in enumerate(zip(rcs, fl)):             # paving of the port declared as 11 floors, across an avenue
+        if n == 11 and geo[i].area < 400 and r[:7] in ROADBED: keep[i] = False
+    geo, rcs, fl = geo[keep], rcs[keep], fl[keep]; P = passages(geo, fl); T = STRtree(geo); cut = collections.defaultdict(list)
+    for q, car in P:
+        for i in T.query(q, predicate="intersects"): cut[int(i)].append((q, car))
+    G, R, F, H = [], [], [], []; n = [0, 0]
+    def add(g, i, h):
+        for p in shapely.get_parts(shapely.make_valid(shapely.set_precision(g, .02))):
+            if p.geom_type == "Polygon" and p.area > (1 if h else 4): G.append(p); R.append(rcs[i]); F.append(fl[i]); H.append(h)
+    for i, g in enumerate(geo):
+        if i not in cut: G.append(g); R.append(rcs[i]); F.append(fl[i]); H.append(0); continue
+        q = shapely.union_all([c for c, _ in cut[i]]); h = 1 if any(c for _, c in cut[i]) else 2; rest = []
+        for p in shapely.get_parts(shapely.difference(g, q)):
+            if p.geom_type != "Polygon": continue
+            if p.buffer(-.45).is_empty: q = q.union(p.buffer(.02))      # a sliver left between the street and the next house goes with the arch
+            else: rest.append(p)
+        for p in rest: add(p, i, 0)
+        a = shapely.intersection(g, q); n[1 if fl[i] < 2 else 0] += 1
+        if fl[i] >= 2 and not a.is_empty: add(a, i, h)
+    log("parts opened with an arch", n[0], "cut open", n[1]); return np.array(G, object), np.array(R), np.array(F), np.array(H)
 def style(year, use, n, x, y, area, old):
     if use.startswith("3"): return 7 if n <= 4 else 6
     if n <= 2 and area > 600: return 7
@@ -83,7 +129,7 @@ def walls(geo, top, base, rcs):
     for a, b in sorted(zip(gi.tolist(), qi.tolist()), key=lambda z: top[z[0]]): nb[b] = a if a != own[e[b]] else nb[b]
     return dict(p0=A[e] + d * t0[:, None], p1=A[e] + d * t1[:, None], own=own[e], ring=R[e], edge=e, nb=nb, n=nrm)
 def main():
-    geo, rcs, fl, B = load(); log(len(geo), "merged parts")
+    geo, rcs, fl, B = load(); log(len(geo), "merged parts"); geo, rcs, fl, hang = open_streets(geo, rcs, fl)
     c = shapely.get_coordinates(shapely.centroid(geo)); area = shapely.area(geo)
     yr = np.array([B.get(r, (0, ""))[0] for r in rcs]); use = [B.get(r, (0, ""))[1] for r in rcs]; old = old_town(c[:, 0], c[:, 1])
     nmax = collections.defaultdict(int)
@@ -101,16 +147,24 @@ def main():
     for r in acc: q = np.array(acc[r]); base[r] = float(terrain.height((q[:, 0] * q[:, 1]).sum() / q[:, 0].sum(), (q[:, 0] * q[:, 2]).sum() / q[:, 0].sum()))
     ba = np.array([base[r] for r in rcs]); gh = np.array([G[main_st[r]][0] for r in rcs]); fh = np.array([G[main_st[r]][1] for r in rcs])
     top = ba + gh + (fl - 1) * fh
+    # underside of what stands above a street: a floor level, high enough for a bus or for a rider
+    bot = np.zeros(len(geo)); drop = np.zeros(len(geo), bool)
+    for i in np.where(hang > 0)[0]:
+        g = shapely.get_coordinates(geo[i]); y = float(terrain.height(g[:, 0], g[:, 1]).max()); b = ba[i] + gh[i]
+        while b < y + (4.0 if hang[i] == 1 else 3.1): b += fh[i]
+        if b > top[i] - 1.6: b = y + (4.0 if hang[i] == 1 else 3.1)
+        bot[i] = b; drop[i] = b > top[i] - 1.6
+    log("arches", int((hang > 0).sum()), "too low, removed", int(drop.sum())); k = ~drop; geo, rcs, fl, st, yr, top, ba, area, bot, old, c = (a[k] for a in (geo, rcs, fl, st, yr, top, ba, area, bot, old, c))
     W = walls(geo, top, ba, rcs); log(len(W["nb"]), "sub-edges")
-    own, nb = W["own"], W["nb"]; nt = np.where(nb >= 0, top[nb], -1e9); keep = nt < top[own] - 0.4
+    own, nb = W["own"], W["nb"]; nt = np.where(nb >= 0, top[nb], -1e9); arch = (nb >= 0) & (bot[nb] > 0) & (bot[own] == 0); nt[arch] = -1e9; nt = np.where(bot[own] > 0, np.maximum(nt, bot[own]), nt); keep = nt < top[own] - 0.4      # the house next to an arch goes down to the street, the arch itself starts at its underside
     # court or street? holes of the filled blocks are courts
-    blocks = shapely.union_all(shapely.buffer(geo[area > 12], 0.35, join_style="mitre", cap_style="flat"), grid_size=0.01); blocks = shapely.get_parts(shapely.buffer(blocks, -0.35, join_style="mitre")); log(len(blocks), "blocks")
+    blocks = shapely.union_all(shapely.buffer(geo[(area > 12) & (bot == 0)], 0.35, join_style="mitre", cap_style="flat"), grid_size=0.01); blocks = shapely.get_parts(shapely.buffer(blocks, -0.35, join_style="mitre")); log(len(blocks), "blocks")
     holes = [shapely.Polygon(r) for b in blocks for r in b.interiors]; hs = STRtree(holes); ha = shapely.area(np.array(holes, object))
-    pickle.dump((blocks, holes, geo, rcs, fl, st, top, ba, yr), open(RAW / "blocks.pkl", "wb"))
+    pickle.dump((blocks, holes, geo, rcs, fl, st, top, ba, yr, bot), open(RAW / "blocks.pkl", "wb"))
     mid = (W["p0"] + W["p1"]) / 2 + W["n"] * 0.45; typ = np.zeros(len(own), int); a, b = hs.query(shapely.points(mid), predicate="within")
-    typ[a] = np.where(ha[b] < 45, SHAFT, COURT); same = (nb >= 0) & (rcs[own] == rcs[nb]); typ[nb >= 0] = PARTY; typ[same] = COURT
+    typ[a] = np.where(ha[b] < 45, SHAFT, COURT); same = (nb >= 0) & (rcs[own] == rcs[nb]); typ[nb >= 0] = PARTY; typ[same] = COURT; typ[arch] = PARTY
     # merge consecutive collinear pieces with equal type and base
-    y0 = np.where(nb >= 0, nt, -1e9); K = keep; idx = np.where(K)[0]; out = []
+    y0 = np.where((nb >= 0) | (bot[own] > 0), nt, -1e9); K = keep; idx = np.where(K)[0]; out = []
     p0, p1, n, ring = W["p0"], W["p1"], W["n"], W["ring"]; last = {}
     for i in idx:
         if out:
@@ -122,7 +176,7 @@ def main():
     out = [w for w in out if np.hypot(*(w[2] - w[1])) > 0.25 and not (w[3] == SHAFT)]; log(len(out), "walls without light shafts")
     cnt = collections.Counter(w[3] for w in out); log("types", dict(cnt)); log("styles", dict(collections.Counter(st.tolist())))
     preview(geo, st, fl, out)
-    write(geo, rcs, fl, st, yr, top, ba, area, out, c)
+    write(geo, rcs, fl, st, yr, top, ba, area, out, c, bot)
 def preview(geo, st, fl, W, cx=-430, cy=526, R=330, S=1500):
     from PIL import Image, ImageDraw
     im = Image.new("RGB", (S, S), (235, 232, 225)); d = ImageDraw.Draw(im); f = lambda a: [((x - cx + R) * S / 2 / R, (cy + R - y) * S / 2 / R) for x, y in a]
@@ -135,7 +189,7 @@ def preview(geo, st, fl, W, cx=-430, cy=526, R=330, S=1500):
     for w in W:
         if abs(w[1][0] - cx) < R and abs(w[1][1] - cy) < R: d.line(f([w[1], w[2]]), fill=[(220, 0, 0), (0, 90, 220), (90, 90, 90)][w[3]], width=2)
     im.save(ROOT / "shots/buildings.png")
-def write(geo, rcs, fl, st, yr, top, ba, area, W, c):
+def write(geo, rcs, fl, st, yr, top, ba, area, W, c, bot):
     ci = [tuple(int(v) for v in q) for q in np.floor(c / CH)]; chunks = collections.defaultdict(list); wl = collections.defaultdict(list)
     for i, k in enumerate(ci): chunks[k].append(i)
     for w in W: wl[w[0]].append(w)
@@ -146,7 +200,7 @@ def write(geo, rcs, fl, st, yr, top, ba, area, W, c):
         ox, oy = (k[0] + .5) * CH, (k[1] + .5) * CH; pp, rr, vv, ww, tt = [], [], [], [], []
         for li, i in enumerate(chunks[k]):
             g = simp[i] if simp[i].geom_type == "Polygon" and not simp[i].is_empty else geo[i]; rs = [g.exterior] + [h for h in g.interiors if shapely.Polygon(h).area > 45]
-            pp.append((round(ba[i] * 50), round(top[i] * 50), fl[i], st[i], yr[i], pid[rcs[i]], len(rs), 0))
+            pp.append((round(ba[i] * 50), round(top[i] * 50), fl[i], st[i], yr[i], pid[rcs[i]], len(rs), round(bot[i] * 50)))
             for r in rs: a = shapely.get_coordinates(r)[:-1]; rr.append(len(a)); vv.append(a - (ox, oy))
             for w in wl[i]:
                 ww.append(np.r_[w[1] - (ox, oy), w[2] - (ox, oy)]); tt.append((li, round(w[4] * 50) if w[4] > -1e8 else -32768, w[3]))

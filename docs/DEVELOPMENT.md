@@ -15,6 +15,7 @@ The browser tests go through `tools/shot.mjs`, which starts Chrome with the real
 | `npx tsc --noEmit` | types |
 | `tools/t_police.sh` | chases with an automatic rider: share of escapes, falls of the police, speed at which the caps come |
 | `node tools/ai-lab.mjs tools/scen/ghost.js ghost` | police vehicles never go through trees, walls or cars (must be 0 %) |
+| `tools/lanes.js` (`--eval` of `tools/shot.mjs`, then `lanes()`) | everything that stands on a traffic lane in the whole city: trees, posts, furniture, walls (about 0) |
 | the same with `police`, `driver` | chases one by one; an officer who leaves the car, comes back and drives again |
 | the same with `jobs` | the nine jobs played to the end in full traffic, by a good or a beginner rider |
 | the same with `route`, `camera`, `assist` | the GPS never cuts through the blocks; nothing hides the rider; the help given to phone players |

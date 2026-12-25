@@ -19,7 +19,7 @@ def num(v, d):
     except Exception: return d
 def buried(t): return t.get("tunnel") in ("yes", "culvert") or num(t.get("layer", 0), 0) < 0 or t.get("location") == "underground" or t.get("indoor") in ("yes", "room") or t.get("covered") == "yes" and t.get("highway") == "corridor"
 def prepare():
-    blocks, holes, geo, rcs, fl, st, top, ba, yr = pickle.load(open(RAW / "blocks.pkl", "rb"))
+    blocks, holes, geo, rcs, fl, st, top, ba, yr, _ = pickle.load(open(RAW / "blocks.pkl", "rb"))
     filled = [shapely.Polygon(b.exterior) for b in blocks]; R = osm.load("roads"); A = osm.load("areas") + [x for x in R if x[2].geom_type.endswith("Polygon")]
     car, ped, cyc, tram = [], [], [], []
     for k, t, g in R:

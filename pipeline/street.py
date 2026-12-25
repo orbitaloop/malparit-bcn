@@ -5,6 +5,7 @@ from shapely import STRtree
 from common import *
 import osm, terrain
 from ground import CAR, LANES, num, buried
+from settle import Settler, SOFT, rect
 T0 = time.time(); R = np.random.default_rng(7)
 def log(*a): print(f"[{time.time()-T0:5.0f}s]", *a, flush=True)
 K = np.load(RAW / "kind.npy", mmap_mode="r"); KX, KY = json.load(open(RAW / "kind.json"))
@@ -64,7 +65,7 @@ def along(c, step, a=0., b=0.):
         i = min(np.searchsorted(s, q, "right") - 1, len(L) - 1)
         if L[i] < 1e-6: continue
         d = (c[i + 1] - c[i]) / L[i]; yield c[i] + d * (q - s[i]), d, q
-park = []; seen = set(); half = {}
+park = []; seen = set(); half = {}; ZEBRA = []
 for wid, t, c, ns, h, ow, fw, bw in way_info:
     for i, n in enumerate(ns):
         if n in cross and n not in seen and cross[n][2].get("crossing") not in ("unmarked",) and cross[n][2].get("crossing:markings") != "no":
@@ -72,7 +73,7 @@ for wid, t, c, ns, h, ow, fw, bw in way_info:
             if not inb(*p): continue
             l, r = cast(p, nn), cast(p, -nn)
             if l + r < 2.4 or l + r > 27: continue
-            m = int((l + r - .5) // 1.0); o = (l - r) / 2
+            m = int((l + r - .5) // 1.0); o = (l - r) / 2; ZEBRA.append(shapely.LineString([p - nn * (r + 1.6), p + nn * (l + 1.6)]).buffer(1.9 if h != "service" else 1.4, cap_style="flat"))
             for q in range(m): s = o + (q - (m - 1) / 2) * 1.0; x = p + nn * s; mark(*x, d, 3.6 if h != "service" else 2.6, .5, W)
             if n in sig or cross[n][2].get("crossing") == "traffic_signals":
                 for s, ok in ((-1, fw > 0), (1, bw > 0)):
@@ -129,7 +130,7 @@ for k, t, g in cyc:                              # cycle lanes: edge lines, bike
             if inb(*p): (mark(*(p - np.array([-d[1], d[0]]) * .62), d, 1.7, 1.0, BIKE), mark(*(p + np.array([-d[1], d[0]]) * .62), -d, 1.7, 1.0, BIKE)) if two else mark(*p, d, 1.9, 1.1, BIKE)
 log("marks with cycle lanes", len(MK))
 # ---------------------------------------------------------------- walking graph: rings around the blocks + footpaths + crossings
-blocks, holes, *_ = pickle.load(open(RAW / "blocks.pkl", "rb")); PN, PE, pkey = [], [], {}
+blocks, holes, *_o = pickle.load(open(RAW / "blocks.pkl", "rb")); PN, PE, pkey = [], [], {}
 def pn(x, y):
     k = (round(x * 2), round(y * 2))
     if k not in pkey: pkey[k] = len(PN); PN.append([rd(x), rd(-y)])
@@ -165,6 +166,43 @@ for i in range(nr, len(PN)):                      # snap loose ends (crossings, 
         if q: j = min(q, key=lambda j: np.hypot(*(Pz[j] - Pz[i]))); PE.append([i, int(j), 1., 0])
 log("walk", len(PN), "nodes", len(PE), "edges")
 json.dump(dict(nodes=N, edges=E_, names=names, walk=dict(nodes=PN, edges=PE)), open(OUT / "graph.json", "w"), separators=(",", ":"), ensure_ascii=False)
+# ---------------------------------------------------------------- where things may stand
+SET = Settler(np.asarray(K), KX, KY, [(np.array(e[6]).reshape(-1, 2) * (1, -1), e[2] + e[3]) for e in E_ if e[4] > 12], 3.05); SET.cover(np.array(ZEBRA, object))
+_g, _b = np.array(_o[0], object), _o[7]; SET.cover(shapely.buffer(_g[_b > 0], .6))      # nothing under the arches
+# ---------------------------------------------------------------- trees: species group, size
+def group(s):
+    s = s.lower()
+    for k, v in (("platanus", 0), ("phoenix", 2), ("washingtonia", 3), ("trachycarpus", 3), ("syagrus", 3), ("chamaerops", 3), ("pinus", 4), ("cupressus", 5), ("cedrus", 4), ("jacaranda", 6), ("tipuana", 7), ("citrus", 8), ("populus nigra", 5)):
+        if k in s: return v
+    return 1
+TR = []; tcell = set(); RX, RY = [np.array([.5 * f(a) for a in np.arange(8) * math.pi / 4]) for f in (math.cos, math.sin)]; AR = np.arange(-3, 3.1, .25); AX, AY = [q.ravel() for q in np.meshgrid(AR, AR)]; o_ = np.argsort(np.hypot(AX, AY)); AX, AY = AX[o_], AY[o_]; AR = np.hypot(AX, AY) <= 3; AX, AY = AX[AR], AY[AR]
+def tree(x, y, sp, size):
+    if not inb(x, y): return
+    k = int(kind(x, y))
+    if k in (0, 8): return
+    def ok(x, y):                                # on the pavement and clear of the cars
+        if int(kind(x, y)) in (1, 3, 4, 10, 0, 8) or SET.axis(x, y) < 1.4: return False
+        return not (kind(x + RX, y + RY) == 1).any() or SET.lateral(SET.segs(x, y, 14), x, y)[0] > .3
+    if not ok(x, y):                             # the row of trees is there, the kerb of the game is not exactly at its place
+        q = kind(x + AX, y + AY); r = next((i for i in np.where((q == 2) | (q == 5) | (q == 6))[0][::4] if ok(x + AX[i], y + AY[i])), None)
+        if r is None: return
+        x, y = x + AX[r], y + AY[r]
+    k = (round(x / 1.6), round(y / 1.6))
+    if k not in tcell and not SET.O[SET.ij(x, y)]: tcell.add(k); TR.append((x, y, sp, size)); SET.take(x, y, 0, .35, .35)
+for r in csv.DictReader(open(RAW / "trees/trees.csv", encoding="utf-8-sig")):
+    try: x, y = float(r["x_etrs89"]) - OE, float(r["y_etrs89"]) - ON
+    except ValueError: continue
+    tree(x, y, group(r["cat_nom_cientific"]), {"PRIMERA": 1, "SEGONA": 2, "TERCERA": 3, "EXEMPLAR": 4}.get(r["categoria_arbrat"], 2))
+a = len(TR)
+for k, t, g in osm.load("nodes"):
+    if t.get("natural") == "tree": tree(g.x, g.y, group(t.get("species", t.get("genus", ""))), 2)
+b = len(TR)
+for k, t, g in osm.load("areas"):
+    if t.get("natural") in ("wood", "scrub") or t.get("landuse") == "forest":
+        if "Polygon" not in g.geom_type and g.geom_type != "GeometryCollection": continue
+        n = int(min(g.area / (55 if t.get("natural") != "scrub" else 140), 6000)); q = R.uniform(g.bounds[:2], g.bounds[2:], (n * 2, 2)); q = q[shapely.contains_xy(g, q[:, 0], q[:, 1])][:n]
+        for x, y in q: tree(x, y, int(R.choice([4, 4, 1, 1, 5, 0])), int(R.integers(2, 4)))
+log("trees", a, "city inventory +", b - a, "osm +", len(TR) - b, "woods")
 # ---------------------------------------------------------------- furniture and shops
 curb_dirs = [(math.cos(a), math.sin(a)) for a in np.arange(0, 2 * math.pi, math.pi / 16)]
 def to_road(x, y, mx=9.):
@@ -174,7 +212,7 @@ def to_road(x, y, mx=9.):
         t = np.arange(.25, mx, .25); k = np.where(kind(x + d[0] * t, y + d[1] * t) == 1)[0]
         if len(k) and t[k[0]] < b[0]: b = (t[k[0]], d)
     return b
-F = collections.defaultdict(list); shops = []
+F = collections.defaultdict(list); shops = []; RAWF = []
 FK = {"bench": "bench", "bicycle_parking": "bikerack", "drinking_water": "fountain", "waste_basket": "bin", "post_box": "postbox", "recycling": "container", "waste_disposal": "container", "bicycle_rental": "bicing", "taxi": "taxi", "motorcycle_parking": "motopark"}
 SHOP = {"pharmacy", "restaurant", "cafe", "bar", "pub", "fast_food", "bank", "ice_cream", "nightclub", "theatre", "cinema", "clinic", "dentist"}
 for k, t, g in osm.load("nodes") + [(k, t, shapely.Point(*shapely.get_coordinates(shapely.centroid(g))[0])) for k, t, g in osm.load("areas") if t.get("amenity") in ("motorcycle_parking", "bicycle_parking", "bicycle_rental") and "Polygon" in g.geom_type]:
@@ -187,10 +225,7 @@ for k, t, g in osm.load("nodes") + [(k, t, shapely.Point(*shapely.get_coordinate
     if t.get("shop") in ("kiosk", "newsagent") or am == "kiosk": f = "kiosk"
     if t.get("shop") or am in SHOP or t.get("tourism") in ("hotel", "hostel"):
         shops.append([rd(x, 1), rd(-y, 1), t.get("shop") or am or t["tourism"], 1 if t.get("outdoor_seating") not in (None, "no") else 0])
-    if f:
-        d0, d = to_road(x, y); yaw = math.atan2(d[0], -d[1]) if d else float(t.get("direction", 0)) * 0 + R.random() * 6.28
-        if f == "container" and d and d0 < 7: x, y = x + d[0] * (d0 + .75), y + d[1] * (d0 + .75)
-        F[f].append([rd(x), rd(-y), rd(yaw), int(num(t.get("capacity"), 0))])
+    if f: RAWF.append((f, x, y, int(num(t.get("capacity"), 0))))
 # traffic lights: posts on both sides at the stop line of each signalled crossing, facing the traffic
 for wid, t, c, ns, h, ow, fw, bw in way_info:
     for i, n in enumerate(ns):
@@ -213,6 +248,32 @@ for i, (x, y, a) in enumerate(lp):
     c_ = (int(x // 11), int(y // 11))
     if any(np.hypot(lp[j][0] - x, lp[j][1] - y) < 11 for dx in (-1, 0, 1) for dy in (-1, 0, 1) for j in g.get((c_[0] + dx, c_[1] + dy), [])): continue
     g.setdefault(c_, []).append(i); F["lamp"].append([rd(x), rd(-y), rd(a), 0])
+# the posts first, then the big objects, then the small ones: each takes its room
+moved, lost = collections.Counter(), collections.Counter()
+for f, mx in (("signal", 4.), ("lamp", 3.)):
+    out = []
+    for e in F[f]:
+        r = SET.place(e[0], -e[1], .35, .35, mx, curb=.7) or SET.place(e[0], -e[1], .12, .12, mx, curb=.6)
+        if r is None: lost[f] += 1; continue
+        moved[f] += math.hypot(r[0] - e[0], r[1] + e[1]) > .3; out.append([rd(r[0]), rd(-r[1]), *e[2:]]); SET.take(r[0], r[1], 0, .2, .2)
+    F[f] = out
+W_ = lambda m: m * .37 + .5                                  # half length of a row of m docks
+# kind: half size along the kerb, towards the road, search radius, options
+PUT = dict(metro=(1.7, 3.0, 16, {}), busstop=(2.2, .8, 10, dict(curb=1.3, wall=.8, turn=False)), kiosk=(1.9, 1.1, 14, dict(curb=1.8, wall=1.2)), bicing=(0, 1.15, 20, dict(off=-.25, curb=1.7, wall=1.2, strip=True, turn=False)), container=(1., .72, 12, dict(curb=1.1, wall=1.2, strip=True, turn=False)),
+    bikerack=(0, .95, 16, dict(curb=1.4, wall=1.2, strip=True, turn=False)), postbox=(.32, .32, 10, dict(curb=.8, wall=.6)), fountain=(.32, .32, 8, dict(kinds=SOFT)), bench=(.95, .4, 8, dict(kinds=SOFT)), taxi=(.15, .15, 8, dict(curb=.6)), motopark=(.15, .15, 8, dict(curb=.6)), bin=(.3, .3, 6, dict(curb=.7, kinds=SOFT)), bollard=(.12, .12, 1.5, {}))
+for f, (a, b, mx, o) in PUT.items():
+    for f_, x, y, n in RAWF:
+        if f_ != f: continue
+        sizes = [0]
+        if f == "bicing": m = max(6, min(26, n or 18)); sizes = sorted({m, *(v for v in (18, 13, 9, 6) if v < m)}, reverse=True)
+        if f == "bikerack": m = max(3, min(10, math.ceil((n or 8) / 2))); sizes = sorted({m, *(v for v in (6, 4, 3) if v < m)}, reverse=True)
+        for m in sizes:
+            a_ = W_(m) if f == "bicing" else m * .45 + .15 if f == "bikerack" else a; r = SET.place(x, y, a_, b, mx, **o)
+            if r: break
+        if r is None and f == "busstop": a_, b, r = .15, .15, SET.place(x, y, .15, .15, mx, curb=.6)      # no room for a shelter: a post
+        if r is None: lost[f] += 1; continue
+        moved[f] += math.hypot(r[0] - x, r[1] - y) > .3; F[f].append([rd(r[0]), rd(-r[1]), rd(r[2]), m if f == "bicing" else 2 * m if f == "bikerack" else n]); SET.take(r[0], r[1], r[2], a_ + .1, b + .1, o.get("off", 0.)); b = PUT[f][1]
+log("furniture moved", dict(moved), "no room", dict(lost))
 # rows of motorbikes on the chamfered corners
 J2 = [tuple(j) for j in junc]; n0 = len(park)
 for x, y in J2:
@@ -224,32 +285,16 @@ for x, y in J2:
             for z in range(m):
                 q = np.array([x, y]) + d * (r + 1.35) + nn * (z - (m - 1) / 2) * .82
                 if kind(*q) == 2 and kind(*(q + d * 1.1)) == 2: park.append((*q, *(-d if R.random() < .9 else d), 2))
+def stands(x, y, dx, dy, k):
+    """a parked vehicle must not touch the furniture nor stand on a lane"""
+    a, b = (.35, .95) if k == 2 else (1., 2.5) if k == 1 else (.88, 2.1); yaw = math.atan2(dx, -dy); x_, y_ = rect(x, y, yaw, a, b); q = SET.ij(x_, y_)
+    if SET.O[SET.ij(*rect(x, y, yaw, a * .75, b * .9))].any() or not np.isin(SET.K[q], (1, 2, 5, 6)).mean() > .9: return False
+    if k == 2: return SET.lateral(SET.segs(x, y, 14), x, y)[0] > .25
+    return SET.lateral(SET.segs(x, y, 14), x, y)[0] > .45
+n0 = len(park); park = [p for p in park if stands(*p)]; log("parked vehicles in the way, removed", n0 - len(park))
 log({k: len(v) for k, v in F.items()}, "shops", len(shops), "parked", len(park))
 json.dump(dict(furniture=F, shops=shops, parked=[[rd(x), rd(-y), rd(math.atan2(dx, -dy)), int(k)] for x, y, dx, dy, k in park]), open(OUT / "street.json", "w"), separators=(",", ":"), ensure_ascii=False)
 m = np.array(MK); m = m[np.argsort(np.floor(m[:, 0] / 250) * 1000 + np.floor(m[:, 1] / 250), kind="stable")]
 rec = np.zeros(len(m), dtype=[("x", "<i4"), ("z", "<i4"), ("a", "<i2"), ("l", "<u1"), ("w", "<u1"), ("t", "<u1"), ("p", "u1", 3)]); rec["x"], rec["z"] = np.round(m[:, 0] * 100), np.round(-m[:, 1] * 100); rec["a"] = np.round(-m[:, 2] * 10000); rec["l"], rec["w"], rec["t"] = np.clip(np.round(m[:, 3] * 20), 1, 255), np.clip(np.round(m[:, 4] * 50), 1, 255), m[:, 5]; (OUT / "marks.bin").write_bytes(rec.tobytes())
-# ---------------------------------------------------------------- trees: species group, size
-def group(s):
-    s = s.lower()
-    for k, v in (("platanus", 0), ("phoenix", 2), ("washingtonia", 3), ("trachycarpus", 3), ("syagrus", 3), ("chamaerops", 3), ("pinus", 4), ("cupressus", 5), ("cedrus", 4), ("jacaranda", 6), ("tipuana", 7), ("citrus", 8), ("populus nigra", 5)):
-        if k in s: return v
-    return 1
-TR = []; tcell = set()
-def tree(x, y, sp, size):
-    k = (round(x / 1.6), round(y / 1.6))
-    if inb(x, y) and k not in tcell and not ROAD(kind(x, y)) and kind(x, y) not in (0, 8): tcell.add(k); TR.append((x, y, sp, size))
-for r in csv.DictReader(open(RAW / "trees/trees.csv", encoding="utf-8-sig")):
-    try: x, y = float(r["x_etrs89"]) - OE, float(r["y_etrs89"]) - ON
-    except ValueError: continue
-    tree(x, y, group(r["cat_nom_cientific"]), {"PRIMERA": 1, "SEGONA": 2, "TERCERA": 3, "EXEMPLAR": 4}.get(r["categoria_arbrat"], 2))
-a = len(TR)
-for k, t, g in osm.load("nodes"):
-    if t.get("natural") == "tree": tree(g.x, g.y, group(t.get("species", t.get("genus", ""))), 2)
-b = len(TR)
-for k, t, g in osm.load("areas"):
-    if t.get("natural") in ("wood", "scrub") or t.get("landuse") == "forest":
-        if "Polygon" not in g.geom_type and g.geom_type != "GeometryCollection": continue
-        n = int(min(g.area / (55 if t.get("natural") != "scrub" else 140), 6000)); q = R.uniform(g.bounds[:2], g.bounds[2:], (n * 2, 2)); q = q[shapely.contains_xy(g, q[:, 0], q[:, 1])][:n]
-        for x, y in q: tree(x, y, int(R.choice([4, 4, 1, 1, 5, 0])), int(R.integers(2, 4)))
-log("trees", a, "city inventory +", b - a, "osm +", len(TR) - b, "woods")
+# ---------------------------------------------------------------- trees
 q = np.array(TR); rec = np.zeros(len(q), dtype=[("x", "<i2"), ("z", "<i2"), ("s", "u1"), ("k", "u1")]); q = q[np.argsort(np.floor(q[:, 0] / 250) * 1000 + np.floor(q[:, 1] / 250), kind="stable")]; rec["x"], rec["z"], rec["s"], rec["k"] = np.round(q[:, 0] * 10), np.round(-q[:, 1] * 10), q[:, 2], q[:, 3]; (OUT / "trees.bin").write_bytes(rec.tobytes()); log("done")

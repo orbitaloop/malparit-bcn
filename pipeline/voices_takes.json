@@ -73,7 +73,11 @@
 "fr_andouille.f": 428,
 "fr_andouille.m": 200,
 "fr_connard.m": 581,
-"player_fall_fr_4.m": 599,
+"player_fall_es_1.m": 128,
+"player_fall_fr_4.m": 195,
+"player_hit_ca_1.m": 724,
+"player_hit_es_1.m": 654,
+"player_hit_es_3.m": 154,
 "police_fine_ca_3.m": 339
 },
 "clear": {
@@ -91,7 +95,6 @@
 "es_cenutrio.m": 1,
 "es_mequetrefe.f": 1,
 "es_percebe.m": 1,
-"fr_andouille.f": 1,
-"player_fall_fr_4.m": 2
+"fr_andouille.f": 1
 }
 }

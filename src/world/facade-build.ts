@@ -212,7 +212,7 @@ export class FacadeBuilder {
   private roofs(c: Chunk, m: MeshOut, lite: number) {
     for (let p = 0; p < c.n; p++) {
       if (c.skip[p]) continue; const s = c.style[p], seed = c.parcel[p], y = c.top[p] - c.y, q = h8(seed, 45); m.frame(0, 0, 0, 1, 0); m.gy = y - 20; m.skyH = 0; m.seed = seed & 255
-      if (this.pitched(c, p)) { const o = c.ringOff[c.ringStart[p]], V: number[][] = []; for (let i = 0; i < 4; i++) V.push([c.verts[2 * (o + i)], c.verts[2 * (o + i) + 1]]); this.gable(m, V, y, s === 7 ? M.CORRU : M.TEULA); continue }
+      if (c.under[p]) this.soffit(c, p, m); if (this.pitched(c, p)) { const o = c.ringOff[c.ringStart[p]], V: number[][] = []; for (let i = 0; i < 4; i++) V.push([c.verts[2 * (o + i)], c.verts[2 * (o + i) + 1]]); this.gable(m, V, y, s === 7 ? M.CORRU : M.TEULA); continue }
       const [lay, c0]: [number, RGB] = s <= 2 ? (q < .72 ? [M.RASILLA, ROOFT[(q * 40 | 0) % 3]] : q < .88 ? [M.CONCRETE, col(0xb06a4c)] : [M.GRAVEL, col(0xb9b1a3)]) : s === 7 || s === 8 ? (q < .4 ? [M.CORRU, NEUT] : q < .7 ? [M.GRAVEL, col(0xa8a196)] : [M.RASILLA, NEUT]) : s === 9 || s === 3 ? (q < .55 ? [M.RASILLA, ROOFT[(q * 40 | 0) % 3]] : q < .8 ? [M.CONCRETE, col(0xa8614a)] : [M.GRAVEL, col(0xb0a89b)]) : (q < .5 ? [M.GRAVEL, col(0xb7b0a4)] : [M.CONCRETE, col(0xc6c1b6)])
       m.set(lay, c0); const v: number[] = [], h: number[] = []; for (let r = 0; r < c.ringCount[p]; r++) { const o = c.ringOff[c.ringStart[p] + r], l = c.ringLen[c.ringStart[p] + r]; if (r) h.push(v.length / 2); for (let i = 0; i < l; i++) v.push(c.verts[2 * (o + i)], c.verts[2 * (o + i) + 1]) }
       const t = earcut(v, h), s0 = m.n; for (let i = 0; i < v.length; i += 2) m.v(v[i], y, v[i + 1], 0, 1, 0, v[i], v[i + 1]); for (let i = 0; i < t.length; i += 3) m.tri(s0 + t[i], s0 + t[i + 2], s0 + t[i + 1])
@@ -220,6 +220,11 @@ export class FacadeBuilder {
       // stair box of the roof terrace
       if (lite < 2 && c.floors[p] >= (lite ? 6 : 3) && s !== 7) { const P = this.ring(c, p); if (P && P.area > 85) { const r = rng(seed * 17 + p); for (let i = 0; i < 8; i++) { const x = P.x0 + (P.x1 - P.x0) * r(), z = P.z0 + (P.z1 - P.z0) * r(), W = 3.4, D = 2.6, { ux, uz } = P; if (inside(P.poly, x, z) && inside(P.poly, x + ux * W, z + uz * W) && inside(P.poly, x - uz * D, z + ux * D) && inside(P.poly, x + ux * W - uz * D, z + uz * W + ux * D)) { m.frame(x, y, z, ux, uz); m.gy = -20; const l = lookOf(s, seed, c.year[p]); m.set(M.STUCCO, mul(l.wall, .95)); m.box(0, 0, 0, W, 2.5, D, F | K | L | R | (lite ? T : 0)); if (lite) break; m.set(M.RASILLA, NEUT); m.box(-.12, 2.5, -.12, W + .12, 2.62, D + .12, F | K | L | R | T | B); m.set(M.METAL, col(0x7d8a7a)); m.rect(.5, .05, 1.35, 2.05, D + .02); break } } } }
     }
+  }
+  /** ceiling of the street under an arch or a passage */
+  private soffit(c: Chunk, p: number, m: MeshOut) {
+    const y = c.under[p] - c.y, o = c.ringOff[c.ringStart[p]], l = c.ringLen[c.ringStart[p]], v: number[] = []; for (let i = 0; i < l; i++) v.push(c.verts[2 * (o + i)], c.verts[2 * (o + i) + 1]); const t = earcut(v), s0 = m.n, gy = m.gy; m.gy = y - 4; m.skyH = 0
+    m.set(M.STUCCO, col(0x9a9285)); for (let i = 0; i < v.length; i += 2) m.v(v[i], y, v[i + 1], 0, -1, 0, v[i], v[i + 1], .42); for (let i = 0; i < t.length; i += 3) m.tri(s0 + t[i], s0 + t[i + 1], s0 + t[i + 2]); m.gy = gy; m.set(M.STUCCO, NEUT)
   }
   private gable(m: MeshOut, V: number[][], y: number, layer: number) {
     const d = (a: number[], b: number[]) => Math.hypot(a[0] - b[0], a[1] - b[1]); if (d(V[0], V[1]) < d(V[1], V[2])) V = [V[1], V[2], V[3], V[0]]; const [A, B1, C1, D1] = V, mid = (a: number[], b: number[]) => [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2], P = mid(D1, A), Q = mid(B1, C1), half = d(A, D1) / 2, H = half * .42, len = d(A, B1), s = Math.hypot(half, H)

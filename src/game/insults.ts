@@ -206,6 +206,8 @@ export const INSULTS: Insult[] = [...CA, ...ES, ...FR, ...EN, ...DE, ...IT]
 // ---------------------------------------------------------------------------------------------------------------- Other lines
 type LRow = [id: string, text: string, tr: Tr, who?: string]
 const lines = (kind: LineKind, lang: Lang, a: LRow[]): StreetLine[] => a.map(([id, text, tr, who]) => ({ id: `${kind}_${lang}_${id}`, kind, lang, text: lang === 'fr' ? nb(text) : text, translation: T(tr), ...(who ? { who: who.split(' ') as Archetype[] } : {}) }))
+/** what the rider says exists in the four languages of the game: he speaks the one of the player */
+const rider = (kind: LineKind, a: [string, [string, string, string, string]][]) => (['fr', 'en', 'es', 'ca'] as UiLang[]).flatMap((l, n) => lines(kind, l, a.map(([id, tr]) => [id, tr[n], tr] as LRow)))
 export const LINES: StreetLine[] = [
   ...lines('police_stop', 'ca', [
     ['1', 'Guàrdia Urbana! Aturi’s!', ['Police municipale ! Arrêtez-vous !', 'City police! Stop!', '¡Guardia Urbana! ¡Deténgase!', 'Guàrdia Urbana! Aturi’s!']],
@@ -262,18 +264,18 @@ export const LINES: StreetLine[] = [
   ...lines('near', 'it', [['1', 'Oh! Attento!', ['Oh ! Attention !', 'Oh! Careful!', '¡Oh! ¡Cuidado!', 'Oh! Compte!']]]),
   ...lines('gasp', 'ca', [['1', 'Uf!', ['Ouf !', 'Phew!', '¡Uf!', 'Uf!']], ['2', 'Oh!', ['Oh !', 'Oh!', '¡Oh!', 'Oh!']], ['3', 'Ui!', ['Ouille !', 'Ooh!', '¡Uy!', 'Ui!']], ['4', 'Ah!', ['Ah !', 'Ah!', '¡Ah!', 'Ah!']]]),
   ...lines('scream', 'ca', [['1', 'Aaaaaaah!', ['Aaaaah !', 'Aaaaah!', '¡Aaaaah!', 'Aaaaah!']], ['2', 'Aiaiaiai!', ['Aïe aïe aïe !', 'Ow ow ow!', '¡Ayayayay!', 'Aiaiaiai!']], ['3', 'Uoooooooh!', ['Wouooooh !', 'Whoooooah!', '¡Uoooooh!', 'Uooooooh!']], ['4', 'Noooooooo!', ['Nooooon !', 'Noooooo!', '¡Nooooooo!', 'Nooooooo!']], ['5', 'Ieeeeeeeh!', ['Iiiiiiih !', 'Eeeeeek!', '¡Iiiiiih!', 'Ieeeeeeh!']]]),
-  ...lines('player_fall', 'fr', [
-    ['1', 'Aïe aïe aïe !', ['Aïe aïe aïe !', 'Ow ow ow!', '¡Ay, ay, ay!', 'Ai, ai, ai!']],
-    ['2', 'Tout va bien ! Tout va bien.', ['Tout va bien ! Tout va bien.', 'I’m fine! I’m fine.', '¡Estoy bien! Estoy bien.', 'Estic bé! Estic bé.']],
-    ['3', 'C’était prévu.', ['C’était prévu.', 'I meant to do that.', 'Estaba previsto.', 'Estava previst.']],
-    ['4', 'Mon coccyx !', ['Mon coccyx !', 'My tailbone!', '¡Mi coxis!', 'El meu còccix!']],
-    ['5', 'Qui a mis ce trottoir ici ?', ['Qui a mis ce trottoir ici ?', 'Who put this kerb here?', '¿Quién ha puesto aquí esta acera?', 'Qui ha posat aquí aquesta vorera?']],
-    ['6', 'Je sens plus mon genou. Ah si. Aïe.', ['Je sens plus mon genou. Ah si. Aïe.', 'Can’t feel my knee. Oh wait. Ow.', 'No siento la rodilla. Ah, sí. Ay.', 'No em sento el genoll. Ah, sí. Ai.']],
-    ['7', 'J’espère que personne n’a filmé.', ['J’espère que personne n’a filmé.', 'I hope nobody filmed that.', 'Espero que nadie lo haya grabado.', 'Espero que ningú no ho hagi gravat.']],
-    ['8', 'Et la caution de la trottinette, elle est où ?', ['Et la caution de la trottinette, elle est où ?', 'There goes the scooter deposit.', 'Adiós a la fianza del patinete.', 'Adéu a la fiança del patinet.']],
+  ...rider('player_fall', [
+    ['1', ['Aïe aïe aïe !', 'Ow ow ow!', '¡Ay, ay, ay!', 'Ai, ai, ai!']],
+    ['2', ['Tout va bien ! Tout va bien.', 'I’m fine! I’m fine.', '¡Estoy bien! Estoy bien.', 'Estic bé! Estic bé.']],
+    ['3', ['C’était prévu.', 'I meant to do that.', 'Estaba previsto.', 'Estava previst.']],
+    ['4', ['Mon coccyx !', 'My tailbone!', '¡Mi coxis!', 'El meu còccix!']],
+    ['5', ['Qui a mis ce trottoir ici ?', 'Who put this kerb here?', '¿Quién ha puesto aquí esta acera?', 'Qui ha posat aquí aquesta vorera?']],
+    ['6', ['Je sens plus mon genou. Ah si. Aïe.', 'Can’t feel my knee. Oh wait. Ow.', 'No siento la rodilla. Ah, sí. Ay.', 'No em sento el genoll. Ah, sí. Ai.']],
+    ['7', ['J’espère que personne n’a filmé.', 'I hope nobody filmed that.', 'Espero que nadie lo haya grabado.', 'Espero que ningú no ho hagi gravat.']],
+    ['8', ['Et la caution de la trottinette, elle est où ?', 'There goes the scooter deposit.', 'Adiós a la fianza del patinete.', 'Adéu a la fiança del patinet.']],
   ]),
-  ...lines('player_hit', 'fr', [['1', 'Pardon ! Pardon pardon pardon !', ['Pardon ! Pardon pardon pardon !', 'Sorry! Sorry sorry sorry!', '¡Perdón! ¡Perdón, perdón!', 'Perdó! Perdó, perdó!']], ['2', 'Désolé ! Les freins sont en option !', ['Désolé ! Les freins sont en option !', 'Sorry! Brakes are optional!', '¡Lo siento! ¡Los frenos son opcionales!', 'Ho sento! Els frens són opcionals!']], ['3', 'Oups ! Perdó ! Perdón ! Sorry !', ['Oups ! Pardon, en quatre langues', 'Oops! Sorry in four languages', '¡Uy! Perdón en cuatro idiomas', 'Ui! Perdó en quatre idiomes']]]),
-  ...lines('player_water', 'fr', [['1', 'Elle est froide ! Elle est froide !', ['Elle est froide ! Elle est froide !', 'It’s cold! It’s cold!', '¡Está fría! ¡Está fría!', 'És freda! És freda!']], ['2', 'Au moins, il n’y a pas de piétons.', ['Au moins, il n’y a pas de piétons.', 'At least there are no pedestrians.', 'Al menos no hay peatones.', 'Almenys no hi ha vianants.']]]),
+  ...rider('player_hit', [['1', ['Pardon ! Pardon pardon pardon !', 'Sorry! Sorry sorry sorry!', '¡Perdón! ¡Perdón, perdón!', 'Perdó! Perdó, perdó!']], ['2', ['Désolé ! Les freins sont en option !', 'Sorry! Brakes are optional!', '¡Lo siento! ¡Los frenos son opcionales!', 'Ho sento! Els frens són opcionals!']], ['3', ['Oups ! Perdó ! Perdón ! Sorry !', 'Oops! Perdó! Perdón! Pardon!', '¡Uy! ¡Perdó! ¡Pardon! ¡Sorry!', 'Ui! Perdón! Pardon! Sorry!']]]),
+  ...rider('player_water', [['1', ['Elle est froide ! Elle est froide !', 'It’s cold! It’s cold!', '¡Está fría! ¡Está fría!', 'És freda! És freda!']], ['2', ['Au moins, il n’y a pas de piétons.', 'At least there are no pedestrians.', 'Al menos no hay peatones.', 'Almenys no hi ha vianants.']]]),
   ...lines('courtesy', 'ca', [['1', 'Passa, passa!', ['Passe, passe !', 'Go ahead!', '¡Pasa, pasa!', 'Passa, passa!']], ['2', 'Gràcies, maco!', ['Merci, mon grand !', 'Thanks, dear!', '¡Gracias, majo!', 'Gràcies, maco!']], ['3', 'Mira, un que frena! Un miracle!', ['Tiens, un qui freine ! Un miracle !', 'Look, one that brakes! A miracle!', '¡Mira, uno que frena! ¡Un milagro!', 'Mira, un que frena!']]]),
   ...lines('courtesy', 'es', [['1', '¡Gracias, guapo!', ['Merci, beau gosse !', 'Thanks, handsome!', '¡Gracias, guapo!', 'Gràcies, maco!']], ['2', '¡Así da gusto!', ['Ça fait plaisir !', 'Now that’s nice!', '¡Así da gusto!', 'Així fa goig!']]]),
 ]
@@ -289,7 +291,7 @@ export const RARITY_POINTS: Record<Rarity, number> = { commun: 50, rare: 120, ep
 export const speedLevel = (v: number) => (v < 2 ? 1 : v < 4 ? 2 : v < 6.5 ? 3 : v < 9.5 ? 4 : 5)
 /** Which languages a pedestrian of this kind speaks, weighted. Tourists keep one language for life: pass it as `lang`. */
 export const LANG_WEIGHTS: Record<Archetype, Partial<Record<Lang, number>>> = {
-  local: { ca: 6, es: 4 }, elder: { ca: 6, es: 4 }, worker: { ca: 4, es: 6 }, waiter: { ca: 5, es: 5 }, business: { ca: 5, es: 5, fr: .4, de: .3 },
+  local: { ca: 5, es: 4, en: .5, fr: .4, it: .4, de: .2 }, elder: { ca: 6, es: 4 }, worker: { ca: 4, es: 5.5, it: .3, fr: .2 }, waiter: { ca: 4.5, es: 4.5, it: .6, fr: .2, en: .2 }, business: { ca: 5, es: 5, fr: .4, de: .3 },
   party: { ca: 3, es: 4, en: 1.5, fr: .7, it: .6, de: .5 }, sport: { ca: 5, es: 4, en: .6, de: .4 }, police: { ca: 6, es: 4 }, tourist: { fr: 3.5, en: 4, de: 2, it: 2 },
 }
 export function pickLang(a: Archetype, rand: () => number): Lang {
@@ -306,6 +308,7 @@ export interface PickOpts {
   /** how many times each insult was already heard (the collection): unseen ones are favoured */
   seenCounts?: Record<string, number> | Map<string, number>
   rand: () => number
+  /** lines that make no sense for this person */ not?: Set<string>
 }
 const recent: string[] = []
 const speaks = (i: Insult, a: string) => i.who.includes(a as Archetype)
@@ -313,7 +316,7 @@ const speaks = (i: Insult, a: string) => i.who.includes(a as Archetype)
 export function pickInsult(o: PickOpts): Insult {
   const lang = o.lang ?? pickLang(o.archetype as Archetype, o.rand), lv = speedLevel(o.speed), ctx = new Set(([] as InsultContext[]).concat(o.context ?? []))
   const seen = (id: string) => (o.seenCounts instanceof Map ? o.seenCounts.get(id) : o.seenCounts?.[id]) ?? 0
-  const inLang = INSULTS.filter(i => i.lang === lang), mine = inLang.filter(i => speaks(i, o.archetype)), pool = mine.length > 3 ? mine : inLang
+  const inLang = INSULTS.filter(i => i.lang === lang && !o.not?.has(i.id)), mine = inLang.filter(i => speaks(i, o.archetype)), pool = mine.length > 3 ? mine : inLang
   let total = 0; const w: number[] = []
   for (const i of pool) {
     let k = RAR_W[i.rarity] * [1, .7, .28, .08, .03][Math.abs(i.level - lv)]

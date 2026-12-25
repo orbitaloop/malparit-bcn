@@ -42,7 +42,7 @@ It was developed and tested in Chrome on an Apple Silicon Mac. It also runs in F
 | `G` | answer an insult | `Backspace` | get back on the road |
 | `F` | take a job | `Esc` | pause |
 
-Gamepad support is written but nobody has tested it yet. The police want a word with you: stay out of their sight, or change vehicle while they are not looking.
+Gamepad support is written but nobody has tested it yet. The police want a word with you: stay out of their sight, or change vehicle while they are not looking. The settings offer three police forces: easy-going, normal and relentless.
 
 ## What is real and what is not
 

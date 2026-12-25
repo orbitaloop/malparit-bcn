@@ -20,7 +20,7 @@ export interface PlayerView {
 export interface CityGraph { nodes: [number, number, number][]; edges: [number, number, number, number, number, number, number[], number[], number[], number][]; names: string[]; walk: { nodes: [number, number][]; edges: [number, number, number, number][] } }
 export interface StreetData { furniture: Record<string, [number, number, number, number][]>; shops: [number, number, string, number][]; parked: [number, number, number, number][] }
 export interface LandmarkInfo { id: string; name: L4; x: number; z: number; radius: number; height: number; fact?: L4 }
-export interface Settings { lang: Lang; quality: Quality; music: number; sfx: number; voices: number; clockSpeed: number; invertY: boolean; reducedMotion: boolean }
+export interface Settings { lang: Lang; quality: Quality; music: number; sfx: number; voices: number; clockSpeed: number; invertY: boolean; reducedMotion: boolean; /** how stubborn the police are, 'normal' unless chosen */ police?: 'easy' | 'normal' | 'hard' }
 export interface GameApi {
   readonly ctx: Ctx; readonly input: Input; readonly player: PlayerView; readonly ground: CityGround; readonly colliders: Colliders; /** boxes of all vehicles, parked and moving: traffic adds its own */ readonly bodies: Bodies
   readonly graph: CityGraph; readonly street: StreetData; readonly landmarks: LandmarkInfo[]
