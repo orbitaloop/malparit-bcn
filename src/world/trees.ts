@@ -3,7 +3,7 @@ import * as THREE from 'three'
 import { FullScreenQuad } from 'three/addons/postprocessing/Pass.js'
 import { LITE, type Ctx, type Quality } from '../core/ctx'
 import type { CityGround } from './ground'
-import { decode, inTurn, layerTexture } from './pictures'
+import { decode, free, inTurn, layerTexture } from './pictures'
 import { buildModels, type TreeModel } from './trees-build'
 import { hash, InstSet, type Layout, type ViewCull } from './furniture-inst'
 
@@ -12,7 +12,7 @@ const VARIANTS = [[0, 1, 2], [3, 4], [5], [6], [7], [8], [9], [10], [11]]
 const HEIGHT = [[7.6, 11.6, 14, 18], [5.2, 7.8, 10, 14], [5.5, 9, 11, 14], [7, 12, 15, 19], [6, 9.5, 12, 15], [6, 10, 13, 16], [5, 8, 10, 12], [6, 10, 12.5, 15], [3, 3.8, 4.3, 5]]
 const AZ = 8, EL = [0, 25, 50, 80].map(a => a * Math.PI / 180), NV = 12
 /** pixels per picture of a far tree (colour, normals) and side of a card picture */
-const FR = LITE ? [96, 48] : [128, 128], CARD = LITE ? 256 : 512
+const FR = LITE ? [64, 48] : [128, 128], CARD = LITE ? 256 : 512
 /** fine leaves get thinner in the smaller versions of a picture: this gives the alpha back. m = version, counted from 512 pixels */
 const mipOf = (uv: string) => `vec2 s = ${uv}*512.; vec2 dx = dFdx(s), dy = dFdy(s); float m = max(${LITE ? '1.' : '0.'},.5*log2(max(dot(dx,dx),dot(dy,dy))));`
 const DIST: Record<Quality, [number, number, number]> = { low: [15, 48, 900], medium: [24, 72, 1600], high: [33, 98, 3000], ultra: [50, 150, 4500] }
@@ -73,11 +73,11 @@ export class Trees {
         const c = read(b, l), a = al && read(al, l)
         for (let y = 0; y < CARD; y++) for (let x = 0; x < CARD; x++) { const q = (y * CARD + x) * 4, p = (S - 1 - y * k) * w + x * k * 4; if (k === 1) { o[q] = c[p]; o[q + 1] = c[p + 1]; o[q + 2] = c[p + 2]; o[q + 3] = a ? a[p] : 255; continue }
           for (let j = 0; j < 3; j++) { const e = c[p + j], f = c[p + 4 + j], u = c[p - w + j], v = c[p - w + 4 + j]; o[q + j] = srgb ? Math.sqrt((e * e + f * f + u * u + v * v) / 4) + .5 : (e + f + u + v) / 4 + .5 } o[q + 3] = a ? (a[p] + a[p + 4] + a[p - w] + a[p - w + 4]) / 4 + .5 : 255 }
-        T.put(l, o)
+        T.put(l, o); free(c); free(a)
       }
-      b.close(); al?.close(); return T.done()
+      b.close(); al?.close(); free(o); return T.done()
     })
-    const [A, B] = [await strip('albedo.webp', 'alpha.webp', true), await strip('normal.webp', null, false)]
+    const [A, B] = [await strip('albedo.webp', 'alpha.webp', true), await strip('normal.webp', null, false)]; g.canvas.width = 0
     return new Trees(ctx, ground, cull, bin, A, B)
   }
   private cardMaterial(lod: number) {
@@ -96,7 +96,7 @@ export class Trees {
           #else
           if(al<.5) discard;
           #endif
-          vec3 tn = texture(uTN,vec3(vTuv.xy,lay)).xyz; vec3 N = normalize(vWn); vec3 T = normalize(vec3(N.z,0.0001,-N.x)), Bt = cross(N,T); vec2 q = tn.xy*2.-1.; gWn = normalize(N+(T*q.x+Bt*q.y)*(leaf>.5?.55:1.05)); gLeaf = vTd.y*tn.z*leaf; gAo = vTd.x;
+          vec3 tn = texture(uTN,vec3(vTuv.xy,lay)).xyz; vec3 N = normalize(vWn); vec3 T = normalize(vec3(N.z,0.0001,-N.x)), Bt = cross(N,T); vec2 q = tn.xy*2.-1.; gWn = normalize(N+(T*q.x+Bt*q.y)*(leaf>.5?.55:1.05)); gLeaf = vTd.y*tn.z*leaf; gAo = clamp(vTd.x,0.,1.);
           diffuseColor.rgb = leaf>.5 ? leafCol(A.rgb)*vTint : A.rgb*(.94+.12*vTint.x); if(leaf<.5){ gAo *= .70+.30*smoothstep(.0,.8,vMpW.y-MP_GROUND); } gTr = leafTr(A.rgb)*vTint;`)
         .replace('#include <alphatest_fragment>', ''))
     }

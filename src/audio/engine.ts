@@ -80,10 +80,11 @@ export class AudioEngine {
   /** things that need a regular beat (radio) */ readonly tickers = new Set<() => void>()
   /** what could not be loaded, for the test page */ readonly missing: string[] = []
 
-  static async create(ctx?: Pick<Ctx, 'events'> | null, o: { gestures?: boolean } = {}): Promise<AudioEngine> {
+  static async create(ctx?: Pick<Ctx, 'events'> | null, o: { gestures?: boolean; /** wait for the voices too */ all?: boolean } = {}): Promise<AudioEngine> {
     const e = new AudioEngine(); if (ctx?.events) { ctx.events.on('pause', p => { e.paused = p.on; e.applyVolumes(.12) }); streetSounds(e, ctx.events) }
     try { const s = JSON.parse(localStorage.getItem('malparit.audio') ?? '{}'); for (const k in DEFAULTS) if (typeof s.v?.[k] === 'number') e.volumes[k as Bus] = clamp(s.v[k], 0, 1); e.muted = !!s.muted } catch { /* private window */ }
-    await Promise.all([e.loadSheet('sfx'), e.loadSheet('amb'), e.loadVoices()])
+    // the voices and the background of the street are 5 MB: they arrive while the player looks at the title. Whoever talks before that moves his lips
+    const later = Promise.all([e.loadSheet('amb').then(() => { const m = { ...e.mix }; for (const k in e.mix) e.mix[k as keyof AmbienceMix] = 0; e.ambience(m) }), e.loadVoices()]); await Promise.all([e.loadSheet('sfx'), o.all ? later : null])
     if (o.gestures !== false && typeof addEventListener !== 'undefined') {
       // a phone only accepts the end of a touch as a gesture, not its beginning. They stay for ever: after a phone call the next touch wakes the sound up if nothing else did
       const go = (ev: Event) => { if (ev.type !== 'pointerdown' || (ev as PointerEvent).pointerType === 'mouse') e.unlock() }; for (const k of ['pointerdown', 'keydown', 'touchend', 'click'] as const) addEventListener(k, go, { passive: true, capture: true })

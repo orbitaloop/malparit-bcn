@@ -39,7 +39,7 @@ export class Buildings implements System {
     await Promise.all(Array.from({ length: n }, () => new Promise<void>((ok, no) => {
       const w = new Worker(new URL('./building-worker.ts', import.meta.url), { type: 'module' }), s = { w, busy: 0 }; w.onerror = e => { b.stats.errors++; console.error('[buildings] worker', e.message); no(new Error(e.message)) }
       w.onmessage = e => { if (e.data.t === 'ready') { b.workers.push(s); ok(); return } s.busy--; const job = b.jobs.get(e.data.id); b.jobs.delete(e.data.id); if (e.data.error) { b.stats.errors++; console.error('[buildings]', e.data.error) } b.stats.workerMs += e.data.ms || 0; if (job) b.arrived.push({ job, r: e.data }); b.pump() }
-      w.postMessage({ t: 'init', keep: LITE ? 6 : 24, index: data.index, CH: data.CH, terrain: g.T, H: g.H, exclude: opts.exclude ?? [], shops: opts.shops ?? [], cut: mats.meta, streets, graphUrl })
+      w.postMessage({ t: 'init', keep: LITE ? 6 : 24, index: data.index, CH: data.CH, terrain: g.T, H: g.H, wet: ground.shoal, exclude: opts.exclude ?? [], shops: opts.shops ?? [], cut: mats.meta, streets, graphUrl })
     })))
     ctx.scene.add(b.group); return b
   }
@@ -92,7 +92,7 @@ export class Buildings implements System {
   private mesh(p: Packed, mat: THREE.Material, q: number, x: number, y: number, z: number, mid = false) {
     const g = new THREE.BufferGeometry(); const ib = new THREE.InterleavedBuffer(p.pos, 4); g.setAttribute('position', new THREE.InterleavedBufferAttribute(ib, 3, 0)); g.setAttribute('aZH', new THREE.InterleavedBufferAttribute(ib, 2, 2)); g.setAttribute('normal', new THREE.BufferAttribute(p.nor, 4, true)); g.setAttribute('aUv', new THREE.BufferAttribute(p.uv, 2)); g.setAttribute('aTint', new THREE.BufferAttribute(p.tint, 4, true)); g.setAttribute('aMat', new THREE.BufferAttribute(p.mat, 4)); g.setIndex(new THREE.BufferAttribute(p.idx, 1))
     const cut = mat === this.mats.cut, near = q === NEAR_Q; const s = p.sphere; g.boundingSphere = new THREE.Sphere(new THREE.Vector3(s[0], s[1], s[2]), s[3]); const m = new THREE.Mesh(g, mat); m.name = (mat === this.mats.cut ? 'cut' : 'wall') + (q === NEAR_Q ? '-near' : ''); m.position.set(x, y, z); m.scale.setScalar(q); m.castShadow = near || !cut; m.receiveShadow = true; m.matrixAutoUpdate = false; m.updateMatrix()
-    const dm = (mat as any).userData.depth; if (dm) m.customDepthMaterial = dm; const bytes = p.nv * 24 + p.idx.byteLength; m.userData.bytes = bytes; this.stats.bytes += bytes; release(g); this.group.add(m); this.cast(m, near ? 2 : mid ? 1 : 0); return m
+    const dm = (mat as any).userData.depth; if (dm) m.customDepthMaterial = dm; const bytes = p.nv * 24 + p.idx.byteLength; m.userData.bytes = bytes; this.stats.bytes += bytes; release(g, true); this.group.add(m); this.cast(m, near ? 2 : mid ? 1 : 0); return m
   }
   /** resolves when everything that touches the circle is on screen (shell inside r, near tiles in their radius) */
   ready(x: number, z: number, r: number): Promise<void> { this.plan(x, z); return new Promise(ok => { this.waiters.push({ x, z, r, ok }); this.check() }) }

@@ -20,7 +20,7 @@ import { Rider } from '../actors/rider'
 /** first language of the browser that the game speaks, else Spanish: most players will be in Barcelona */
 const firstLang = (): Settings['lang'] => { for (const l of navigator.languages ?? [navigator.language]) { const k = l?.toLowerCase().split('-')[0]; if (k === 'fr' || k === 'en' || k === 'es' || k === 'ca') return k } return 'es' }
 const DEFAULTS: Settings = { lang: firstLang(), quality: LITE ? 'low' : 'high', music: .6, sfx: .85, voices: 1, clockSpeed: .5, invertY: false, reducedMotion: false }
-export const START = { x: -446, z: -575, yaw: .75 }
+export const START = { x: -443.4, z: -575.8, yaw: .75 }
 const V = () => new THREE.Vector3()
 export class Game implements GameApi {
   readonly engine: Engine; readonly ctx: Ctx; readonly input: Input; readonly player = new Player(); readonly bodies = new Bodies(); city!: City; cam!: ChaseCamera; fx!: Fx; title!: TitleFlight; lm!: Landmarks; rider!: Rider; private ragWalls = new RagWalls()
@@ -49,8 +49,8 @@ export class Game implements GameApi {
   }
   private async scenery(P: (f: number, w: string) => void, at: { x: number; z: number }) {
     const mods: any = { ...import.meta.glob('../world/buildings.ts'), ...import.meta.glob('../world/streetscape.ts') }, no = new URLSearchParams(location.search).get('no') ?? ''
-    if (mods['../world/buildings.ts'] && !no.includes('b')) { const { Buildings } = await mods['../world/buildings.ts'](); this.buildings = await Buildings.load(this.ctx, this.city.data, this.city.ground, { exclude: this.lm.excludePolygons, shops: this.street.shops }) } else buildBoxes(this.ctx, this.city.data, at.x, at.z, 1500, (x, z) => this.city.excluded(x, z)); P(.7, 'facades')
-    if (mods['../world/streetscape.ts'] && !no.includes('s')) { const { Streetscape } = await mods['../world/streetscape.ts'](); const s = this.scape = await Streetscape.load(this.ctx, this.city.ground); this.city.solidsFn = (x, z, r, cb) => s.solids(x, z, r, cb); this.cam.loose = s.props; const l = s.lampMap?.(); if (l) { this.engine.globals.uLampMap.value = l.texture ?? l.map ?? l; if (l.box) this.engine.globals.uLampBox.value.copy(l.box) } } P(.82, 'trees')
+    if (mods['../world/buildings.ts'] && !no.includes('b')) { const { Buildings } = await mods['../world/buildings.ts'](); this.buildings = await Buildings.load(this.ctx, this.city.data, this.city.ground, { exclude: this.lm.excludePolygons, shops: this.street.shops, graph: this.city.graph }) } else buildBoxes(this.ctx, this.city.data, at.x, at.z, 1500, (x, z) => this.city.excluded(x, z)); P(.7, 'facades')
+    if (mods['../world/streetscape.ts'] && !no.includes('s')) { const { Streetscape } = await mods['../world/streetscape.ts'](); const s = this.scape = await Streetscape.load(this.ctx, this.city.ground, { street: this.city.street }); this.city.solidsFn = (x, z, r, cb) => s.solids(x, z, r, cb); this.cam.loose = s.props; const l = s.lampMap?.(); if (l) { this.engine.globals.uLampMap.value = l.texture ?? l.map ?? l; if (l.box) this.engine.globals.uLampBox.value.copy(l.box) } } P(.82, 'trees')
     for (let n = 0; n < 60 && this.city.streamGround(this.ctx, 900, 3); n++) if (n % 6 === 5) await new Promise(r => setTimeout(r)); let done = false, f = .82; const wait = Promise.all([this.buildings?.ready(at.x, at.z, 350), this.scape?.ready?.(at.x, at.z, 250)]).then(() => { done = true }), t0 = performance.now(); while (!done && performance.now() - t0 < 25000) { this.buildings?.update(.016); this.scape?.update(.016); f += (.93 - f) * .02; P(f, 'trees'); await Promise.race([wait, new Promise(r => setTimeout(r, 4))]) } if (!done) console.warn('scenery not complete after 25 s'); P(.93, 'trees')
   }
   private hook() {
@@ -101,7 +101,7 @@ export class Game implements GameApi {
   }
   private play(dt: number) {
     const p = this.player, x = this.ctx, I = this.input, c = this.city, b = this.bike; this.hour = (this.hour + dt * this.settings.clockSpeed / 60) % 24; c.stream(p.pos.x, p.pos.z, 420, 1)
-    p.step(dt, I, c); if (p.ground !== this.lastK) { if (this.lastK) x.events.emit('groundChange', { from: this.lastK, to: p.ground }); this.lastK = p.ground } this.streetT -= dt; if (this.streetT < 0) { this.streetT = .4; p.street = c.streetAt(p.pos.x, p.pos.z); /* inside a building by accident: back to the street */ this.lostN = p.state === 'ride' && c.kind(p.pos.x, p.pos.z) === 'building' && !c.excluded(p.pos.x, p.pos.z) ? this.lostN + 1 : 0; if (this.lostN > 4) { this.lostN = 0; this.respawn() } }
+    p.step(dt, I, c); if (p.ground !== this.lastK) { if (this.lastK) x.events.emit('groundChange', { from: this.lastK, to: p.ground }); this.lastK = p.ground } this.streetT -= dt; if (this.streetT < 0) { this.streetT = .4; p.street = c.streetAt(p.pos.x, p.pos.z); /* inside a building by accident: back to the street */ this.lostN = p.state === 'ride' && c.kind(p.pos.x, p.pos.z) === 'building' && !c.excluded(p.pos.x, p.pos.z) && c.walledIn(p.pos.x, p.pos.z) ? this.lostN + 1 : 0; if (this.lostN > 4) { this.lostN = 0; this.respawn() } }
     const s = Math.sin(p.yaw), k = Math.cos(p.yaw), r = b.root
     if (p.state === 'fall') {
       this.fallT += dt; this.tumble.update(dt, c); const T = this.tumble; r.position.copy(T.pos); r.rotation.set(T.pitch, T.yaw, -T.roll); r.position.y += Math.abs(Math.sin(T.roll)) * .12

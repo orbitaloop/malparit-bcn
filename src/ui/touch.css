@@ -23,6 +23,11 @@
 .t-tip.l.on .ico { animation: swipe 1.6s infinite ease-in-out } .t-tip.r.on .ico { animation: push 1.6s infinite ease-in-out } /* they step aside for anything that has something to say at the same place */ .bubbles.some ~ .touch .t-tip, .hud:has(.combo.on, .delta.go, .wanted.on) ~ .touch .t-tip.r, .hud:has(.turn.on) ~ .touch .t-tip.l { visibility: hidden } @media (max-width: 700px) { .hud:has(.offer.on, .place.on) ~ .touch .t-tip { visibility: hidden } }
 @keyframes swipe { 25% { transform: translateX(-.22em) rotate(-8deg) } 75% { transform: translateX(.22em) rotate(8deg) } } @keyframes push { 50% { transform: translateY(-.2em) } }
 
+
+/* very low: Safari on iPhone with its address bar and its tabs */
+@media (max-height: 330px) { .is-touch .c-list { display: none } .is-touch .topright:has(.wanted.on) ~ .combo { top: var(--ph-t); right: calc(var(--ph-r) + 3 * var(--ph-k) + 1.6em) } .is-touch .t-tip.r { right: calc(var(--ph-r) + 10.4em); top: auto; bottom: calc(var(--ph-pb) + 8.7em) }
+  .is-touch .title-s .signs { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)) } #ui.is-touch .title-s .signs .sign:nth-child(-n+3) { grid-column: span 2; width: auto } #ui.is-touch .title-s .sign:nth-child(n+4) b { font-size: 1.02em } #ui.is-touch .title-s .ride { height: 4.2em } .is-touch .title-s .card { max-height: calc(100% - var(--ph-t) - var(--ph-b) - var(--ph-tile) - .5em) } .is-touch .title-s .card p, .is-touch .title-s .st:nth-child(n+4) { display: none } }
+
 /* the phone is upright */
 .t-turn { display: none; position: fixed; inset: 0; z-index: 20; pointer-events: auto; touch-action: none; background: #8b8473 url(/assets/ui/tile-gap.webp) 50% 50%/5.6em; color: var(--bone) } .t-turn > .ico { font-size: 7em; color: var(--acc); --cut: var(--bone); animation: tilt 2.4s infinite cubic-bezier(.5,0,.3,1) } .t-turn b { padding: .6em .8em .5em; font: 400 2em/1.12 Retol, sans-serif; background: var(--ink); max-width: 11em; text-align: center; text-wrap: balance } #ui .t-turn .go { min-height: 48px; display: grid; place-items: center; background: var(--acc); color: #fff6e6 }
 @keyframes tilt { 0%, 20% { transform: none } 55%, 90% { transform: rotate(-90deg) } }

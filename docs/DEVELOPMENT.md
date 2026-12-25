@@ -15,11 +15,17 @@ The browser tests go through `tools/shot.mjs`, which starts Chrome with the real
 | `npx tsc --noEmit` | types |
 | `tools/t_police.sh` | chases with an automatic rider: share of escapes, falls of the police, speed at which the caps come |
 | `node tools/ai-lab.mjs tools/scen/ghost.js ghost` | police vehicles never go through trees, walls or cars (must be 0 %) |
+| the same with `police`, `driver` | chases one by one; an officer who leaves the car, comes back and drives again |
+| the same with `jobs` | the nine jobs played to the end in full traffic, by a good or a beginner rider |
+| the same with `route`, `camera`, `assist` | the GPS never cuts through the blocks; nothing hides the rider; the help given to phone players |
+| the same with `longride` | six minutes across the city, one line per minute: memory and everything that looks wrong |
 | `tools/t_nan.sh`, `tools/t_where.sh` | one invalid pixel stays one pixel; no invalid pixel while riding |
 | `tools/t_long.sh` | long ride: speed, memory, draw calls |
 | `node --no-warnings tools/audio_names.mjs` | every sound used in the code exists, every line has a voice |
 
-Three more are pieces of JavaScript run inside the page: `tools/flash.js` (no empty picture when the resolution changes), `tools/glerr.js` (no WebGL error while riding, and the name of the object if there is one), `tools/hitch.js` (long frames and what caused them). `tools/ai-page.js` gives them an automatic rider. For example, 12 seconds of riding while watching for WebGL errors:
+Memory: `node tools/wkmem.mjs "<address>" --stay 14` opens the page in the WebKit of macOS, the nearest thing to an iPhone, and gives its highest and settled memory. `tools/gpumem.js` and `tools/arrays.js` say who holds it. `src/world/pictures.ts` frees pictures once they are on the graphics card. `tools/neg.js` looks for negative light, black and see-through pixels, `tools/flat.js` for triangles whose corners disagree.
+
+Others are pieces of JavaScript run inside the page: `tools/flash.js` (no empty picture when the resolution changes), `tools/glerr.js` (no WebGL error while riding, and the name of the object if there is one), `tools/hitch.js` (long frames and what caused them). `tools/ai-page.js` gives them an automatic rider. For example, 12 seconds of riding while watching for WebGL errors:
 
 ```bash
 node tools/shot.mjs "http://localhost:5199/?play=1&x=-300&z=-430" shots/x.png --eval "$(cat tools/ai-page.js tools/glerr.js); glerr(12)"
@@ -27,6 +33,8 @@ node tools/shot.mjs "http://localhost:5199/?play=1&x=-300&z=-430" shots/x.png --
 
 ## Lessons that cost time
 
+- A `flat` varying must have the same value on the three corners of a triangle: WebGL reads the last corner, Metal the first, and Safari copies every index buffer (200 MB) unless `engine.ts` asks for the first one.
+- A varying used as light or colour must be clamped in the fragment shader: with multisampling it is read outside thin triangles, and becomes negative.
 - Anything that divides in a shader can give an invalid pixel, and the bloom spreads it into a black square. `mpFinite` in `src/core/engine.ts` contains it, but fix the source too. `isnan()` is removed by the compiler on Metal.
 - Resize the picture before drawing it, never after: resizing empties the canvas.
 - The coast is corrected by `Streetscape.prepare` before monuments and buildings copy the terrain, otherwise a concrete floor covers the beaches.
@@ -54,7 +62,7 @@ mkdir -p ../raw/osmfr && curl -L -o ../raw/osmfr/barcelona.osm.pbf https://downl
 ../.venv/bin/python horizon_osm.py && ../.venv/bin/python horizon.py
 ```
 
-`fetch.py` keeps what it already has: run it again if a server refused some tiles. The other parts are separate: facades (`facades_cut.py`), monuments (`landmarks_build.sh`), vehicles (`vehicles/build_cars.sh`, `vehicles/build_bikes.sh`), characters (`characters_fetch.py`, `characters_tex.py`, then `tools/chars-*.mjs`), sound (`voices_fetch.py`, then `voices.py`, needs `ffmpeg`). This sequence was run piece by piece while the game was made, never in one go on a clean computer: expect a few stones on the road.
+`fetch.py` keeps what it already has: run it again if a server refused some tiles. The other parts are separate: facades (`facades_cut.py`), monuments (`landmarks_build.sh`), vehicles (`vehicles/build_cars.sh`, `vehicles/build_bikes.sh`), characters (`characters_fetch.py`, `characters_tex.py`, then `tools/chars-*.mjs`), the small textures of the phone version (`small_textures.py`, after the characters and the vehicles), sound (`voices_fetch.py`, then `voices.py`, needs `ffmpeg`). This sequence was run piece by piece while the game was made, never in one go on a clean computer: expect a few stones on the road.
 
 ## Still to do
 

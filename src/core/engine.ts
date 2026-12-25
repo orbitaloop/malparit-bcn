@@ -40,7 +40,9 @@ void mainImage(const in vec4 i, const in vec2 uv, out vec4 o){
   c *= uExp*uTint; c = agx(c);
   // punchy look: contrast around mid grey, saturation, warm highlights and slightly blue shadows
   c = clamp(c,0.,1.); c = mix(c, c*c*(3.-2.*c), .34); float l = dot(c,vec3(.2126,.7152,.0722)); c = mix(vec3(l),c,uSat); c += (vec3(.012,.004,-.012)*smoothstep(.45,.95,l)+vec3(-.004,.0,.010)*(1.-smoothstep(.0,.4,l)));
-  c = agxE(c); c *= 1.-.34*smoothstep(.10,.62,r2); float g = fract(sin(dot(uv*resolution+uTime*61.,vec2(12.9898,78.233)))*43758.5453)-.5; c += c*g*.035; o = vec4(max(c*uFade,0.), i.a); }`
+  c = agxE(c); c *= 1.-.34*smoothstep(.10,.62,r2); float g = fract(sin(dot(uv*resolution+uTime*61.,vec2(12.9898,78.233)))*43758.5453)-.5; c += c*g*.035;
+  o = vec4(max(c*uFade,0.), 1.); // never the alpha of the picture: the edge of a leaf has less than 1 (alpha to coverage) and the page behind the canvas showed through, as pale dots on every far tree
+}`
 class GradeEffect extends Effect { constructor() { super('Grade', GRADE.replace('void mainUv(inout vec2 uv){ }\n', ''), { blendFunction: BlendFunction.SRC, uniforms: new Map<string, THREE.Uniform>([['uExp', new THREE.Uniform(1)], ['uSpeed', new THREE.Uniform(0)], ['uSat', new THREE.Uniform(1.02)], ['uTime', new THREE.Uniform(0)], ['uFade', new THREE.Uniform(1)], ['uTint', new THREE.Uniform(new THREE.Vector3(1, 1, 1))]]) }) } }
 
 export class Engine {

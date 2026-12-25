@@ -9,7 +9,7 @@ import { GroundFloor, type Slot } from './facade-ground'
 import { frontOf, ANY, PHARM, poshKind } from './facade-shops'
 import { rng } from '../core/rng'
 export interface TerrainGrid { x0: number; y0: number; cell: number; nx: number; ny: number; scale: number; zero: number }
-export interface InitMsg { t: 'init'; /** parsed chunks kept */ keep: number; index: number[][]; CH: number; terrain: TerrainGrid; H: Uint16Array; exclude: [number, number][][]; shops: [number, number, string, number][]; cut: CutMeta; streets?: { names: string[]; seg: Float32Array }; graphUrl?: string }
+export interface InitMsg { t: 'init'; /** parsed chunks kept */ keep: number; index: number[][]; CH: number; terrain: TerrainGrid; H: Uint16Array; /** nodes next to water */ wet?: Uint8Array; exclude: [number, number][][]; shops: [number, number, string, number][]; cut: CutMeta; streets?: { names: string[]; seg: Float32Array }; graphUrl?: string }
 /** street axes as flat segments [x0, z0, x1, z1, name index] */
 export function streetNames(gr: { edges: any[]; names: string[] }) { const o: number[] = []; for (const e of gr.edges) if (gr.names[e[5]]) for (let k = 0; k + 3 < e[6].length; k += 2) o.push(e[6][k], e[6][k + 1], e[6][k + 2], e[6][k + 3], e[5]); return { names: gr.names, seg: new Float32Array(o) } }
 export interface Built { main?: Packed; cut?: Packed; ranges?: number[]; cutRanges?: number[]; y?: number }
@@ -202,10 +202,11 @@ export class FacadeBuilder {
   private pit = new WeakMap<Chunk, Uint8Array>()
   /** small old houses and sheds with a tiled roof: only simple four sided footprints */
   private pitched(c: Chunk, p: number) { let a = this.pit.get(c); if (!a) { a = new Uint8Array(c.n); for (let q = 0; q < c.n; q++) { const s = c.style[q], h = h8(c.parcel[q] * 7 + q, 5); if (c.ringCount[q] === 1 && c.ringLen[c.ringStart[q]] === 4 && (s === 1 && h < .30 || s === 8 && h < .22 || s === 9 && h < .5 || s === 7 && h < .45)) { const r = this.ring(c, q)!; if (r.area > 24 && r.area < 900) a[q] = 1 } } this.pit.set(c, a) } return a[p] === 1 }
+  private wet(x: number, z: number) { const T = this.m.terrain, i = Math.round((x - T.x0) / T.cell), j = Math.round((-z - T.y0) / T.cell); return !!this.m.wet && i >= 0 && j >= 0 && i < T.nx && j < T.ny && this.m.wet[j * T.nx + i] === 1 }
   /** bare ground of the courtyards and gaps where the city ground has no polygon: 20 cm under the streets, same triangles as the terrain, so it never comes through a pavement */
   private under(c: Chunk, m: MeshOut, step = 1) {
     const C = this.m.CH, n = Math.max(2, Math.round(C / this.m.terrain.cell / step)), low = step > 1 ? 1.4 : .2, I: number[] = []; m.frame(0, 0, 0, 1, 0); m.skyH = 0; m.seed = 0; m.set(M.CONCRETE, col(0x8b857a))
-    for (let j = 0; j <= n; j++) for (let i = 0; i <= n; i++) { const x = (i / n - .5) * C, z = (j / n - .5) * C, h = this.terrain(c.ox + x, c.oz + z), y = (h < 1 ? -6.2 : h - low) - c.y; m.gy = y; I.push(m.v(x, y, z, 0, 1, 0, x, z, .6)) }
+    for (let j = 0; j <= n; j++) for (let i = 0; i <= n; i++) { const x = (i / n - .5) * C, z = (j / n - .5) * C, h = this.terrain(c.ox + x, c.oz + z), y = (h < 1 || this.wet(c.ox + x, c.oz + z) ? -6.2 : h - low) - c.y; m.gy = y; I.push(m.v(x, y, z, 0, 1, 0, x, z, .6)) }
     for (let j = 0; j < n; j++) for (let i = 0; i < n; i++) { const k = j * (n + 1) + i; m.q4(I[k + 1], I[k], I[k + n + 1], I[k + n + 2]) }
   }
   private roofs(c: Chunk, m: MeshOut, lite: number) {

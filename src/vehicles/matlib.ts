@@ -93,7 +93,7 @@ vec2 sz = big ? vec2(520., 110.) : vec2(220., 160.); float bl = big ? .085 : .17
   if (k == ${K('chequer')}) { vec2 q = vUvV * 13.6; float a = mod(floor(q.x) + floor(q.y), 2.); c = mix(c, vec3(.006, .013, .062), a); }
   if (vLight > 0 && k != ${K('led')} && k != ${K('display')}) { /* 12 = the cabin of a bus: seats, floor and people lit from the ceiling at night */ if (vLight == 12) vEmis += c * vec3(1., .84, .62) * uNight * (dot(c, vec3(.333)) > .75 ? 9. : 4.2 + 3.4 * max(vObjN.y, 0.)) * smoothstep(-.1, .55, vAO); else vEmis += vLitCol(vLight) * vLit(vLight) * mix(.55, 1., uNight); }
   /* dust, road film and wear */
-  if (!lampy && k != ${K('display')} && k != ${K('glass')}) { float dirt = uSpin.w * vDirt; float lo = smoothstep(.62, .08, vObj.y + (d2.b - .5) * .35); float cre = smoothstep(.75, .25, vAO) * .5; float up = smoothstep(.55, .95, vObjN.y) * .28; float a = clamp((lo * .55 + cre * .5 + up) * (.35 + d2.b) * dirt, 0., .8); if (k == ${K('tyre')}) a *= .5; c = mix(c, vec3(.165, .142, .115), a * .75); vRgh = mix(vRgh, .88, a * .9); vMet *= 1. - a * .7; vCoat *= 1. - a * .85; vRgh += (d1.b - .5) * .10 + scr * .12 * dirt; }
+  if (!lampy && k != ${K('display')} && k != ${K('glass')}) { float dirt = uSpin.w * vDirt; float lo = smoothstep(.62, .08, vObj.y + (d2.b - .5) * .35); float cre = smoothstep(.75, .25, clamp(vAO, 0., 1.)) * .5; float up = smoothstep(.55, .95, vObjN.y) * .28; float a = clamp((lo * .55 + cre * .5 + up) * (.35 + d2.b) * dirt, 0., .8); if (k == ${K('tyre')}) a *= .5; c = mix(c, vec3(.165, .142, .115), a * .75); vRgh = mix(vRgh, .88, a * .9); vMet *= 1. - a * .7; vCoat *= 1. - a * .85; vRgh += (d1.b - .5) * .10 + scr * .12 * dirt; }
   if (k == ${K('glass')}) { vAlpha = .74; vRgh = .03; }
   if (k == ${K('clearlens')}) { vAlpha = .10; vRgh = .03; }
   if (k == ${K('blur')}) { float r = length(vObj.yz - vUvV); vAlpha = uSpin.x * .16 * (.92 + .08 * sin(r * 90.)); }
@@ -122,7 +122,7 @@ clearcoatRadiance *= vCityRefl(inverseTransformDirection(reflect(-geometryViewDi
 }
 #endif`)
       .replace('#include <aomap_fragment>', `#include <aomap_fragment>
-{ float vao = vAO * vAoX; reflectedLight.indirectDiffuse *= vao; float so = clamp(pow(saturate(dot(geometryNormal, geometryViewDir)) + vao, exp2(-16. * material.roughness - 1.)) - 1. + vao, 0., 1.); reflectedLight.indirectSpecular *= so; reflectedLight.directDiffuse *= mix(1., vAoX, .6); reflectedLight.directSpecular *= mix(1., vAoX, .6);
+{ float vao = clamp(vAO, 0., 1.) * vAoX; reflectedLight.indirectDiffuse *= vao; float so = clamp(pow(saturate(dot(geometryNormal, geometryViewDir)) + vao, exp2(-16. * material.roughness - 1.)) - 1. + vao, 0., 1.); reflectedLight.indirectSpecular *= so; reflectedLight.directDiffuse *= mix(1., vAoX, .6); reflectedLight.directSpecular *= mix(1., vAoX, .6);
 #ifdef USE_CLEARCOAT
 clearcoatSpecularIndirect *= so;
 #endif

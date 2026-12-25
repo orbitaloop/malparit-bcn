@@ -112,6 +112,8 @@ export class Landmarks implements System {
             vec2 w = abs(vec2(fract(a / 2.9), fract(y / 3.7)) - .5); vec3 c = mix(vec3(.46, .37, .25), vec3(.42, .39, .33), fract(r * 7.)); c = mix(c, vec3(.05, .055, .06), (1. - smoothstep(.15, .19, w.x)) * (1. - smoothstep(.31, .35, w.y))); c = mix(c, vec3(.075, .065, .055) * (.6 + 1.1 * lmH(vec2(floor(a / 4.6), 2.))), 1. - smoothstep(3.9, 4.2, y));
             float tr = 8. + 3.5 * lmV(vec2(a * .33, 1.)) + 1.2 * lmV(vec2(a * 1.7, 5.)); float leaf = mix(lmV(vec2(a, y) * 1.9), .5, smoothstep(.12, .6, fwidth(a) + fwidth(y))); c = mix(c, vec3(.05, .085, .022) * (.3 + 1.6 * leaf * leaf), (1. - smoothstep(tr - .9, tr + .5, y + 2.2 * (leaf - .5))) * smoothstep(2.6, 3.6, y + 1.5 * (leaf - .5)));
             c = mix(vec3(.17, .16, .155), c, smoothstep(-.2, .2, y)); return vec4(c, 1. - smoothstep(top, top + .5, y)); }`)
+        // outside a thin triangle (multisampling) a colour or a shade goes on below zero: the spires of the Sagrada Família were full of black dots
+        .replace('#include <color_fragment>', 'diffuseColor.rgb *= clamp(vColor.rgb, 0., 1.);')
         .replace('#include <map_fragment>', `
           int lay = int(vLay + .5); vec4 det = uDet[lay]; vec3 lmA = texture(uA, vec3(vT, vLay), -.6).rgb; lmN = texture(uN, vec3(vT, vLay), -.6).xyz; lmMn = vec2(0.); lmGlass = 0.;
           // cotangent frame: gradients of the tile coordinates in view space

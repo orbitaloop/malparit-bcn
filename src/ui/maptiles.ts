@@ -1,21 +1,22 @@
 /** The plan of the city drawn from the surface raster of the game, in the style of an engraved 19th century plan.
- *  Overview (2.5 m per pixel) built once in small slices, detail tiles (1 m per pixel) on demand with a small cache. */
+ *  Overview (2.5 m per pixel, 5 on phones) built once in small slices, detail tiles (1 m per pixel) on demand with a small cache. */
 import type { CityGround } from '../world/ground'
 import type { CityGraph } from '../game/api'
+import { LITE } from '../core/ctx'
 export const PAPER = '#ebe1cb', INK = '#29241e', ACCENT = '#e4561b'
 //               none/built      road            sidewalk        cycle           tram            plaza           park            sand            water           built
 const PAL = [[92, 82, 70], [253, 249, 239], [231, 220, 197], [246, 234, 212], [236, 228, 209], [241, 231, 210], [186, 181, 145], [240, 219, 176], [158, 166, 163], [92, 82, 70]]
 const CH = 250
 export class MapTiles {
-  /** world box of the overview */ x0 = 0; z0 = 0; w = 0; hgt = 0; readonly over: HTMLCanvasElement; ready = 0; readonly mpp = 2.5
+  /** world box of the overview */ x0 = 0; z0 = 0; w = 0; hgt = 0; readonly over: HTMLCanvasElement; ready = 0; readonly mpp = LITE ? 5 : 2.5
   private todo: { i: number; j: number }[] = []; private g: CanvasRenderingContext2D; private cache = new Map<string, HTMLCanvasElement>(); private img: ImageData; private img2: ImageData; private sea = new Uint8Array(1)
   constructor(readonly ground: CityGround) {
     let i0 = 1e9, i1 = -1e9, j0 = 1e9, j1 = -1e9; for (const c of ground.chunks.values()) { i0 = Math.min(i0, c.i); i1 = Math.max(i1, c.i); j0 = Math.min(j0, c.j); j1 = Math.max(j1, c.j); this.todo.push(c) }
     this.x0 = i0 * CH; this.z0 = -(j1 + 1) * CH; this.w = (i1 - i0 + 1) * CH; this.hgt = (j1 - j0 + 1) * CH; const o = this.over = document.createElement('canvas'); o.width = this.w / this.mpp; o.height = this.hgt / this.mpp
-    this.g = o.getContext('2d')!; this.g.fillStyle = `rgb(${PAL[8].join(',')})`; this.g.fillRect(0, 0, o.width, o.height); this.img = this.g.createImageData(100, 100); this.img2 = this.g.createImageData(250, 250); void this.sea
+    this.g = o.getContext('2d')!; this.g.fillStyle = `rgb(${PAL[8].join(',')})`; this.g.fillRect(0, 0, o.width, o.height); this.img = this.g.createImageData(CH / this.mpp, CH / this.mpp); this.img2 = this.g.createImageData(250, 250); void this.sea
   }
   /** a few chunks per call. returns true when finished */
-  step(n = 6) { while (n-- > 0 && this.todo.length) { const c = this.todo.pop()!, k = (c as any).kind as Uint8Array | undefined; if (k) { this.raster(k, this.img, 100, 5, c.i, c.j); this.g.putImageData(this.img, (c.i * CH - this.x0) / this.mpp, (-(c.j + 1) * CH - this.z0) / this.mpp) } } this.ready = 1 - this.todo.length / this.ground.chunks.size; return !this.todo.length }
+  step(n = 6) { while (n-- > 0 && this.todo.length) { const c = this.todo.pop()!, k = (c as any).kind as Uint8Array | undefined; if (k) { this.raster(k, this.img, CH / this.mpp, this.mpp * 2, c.i, c.j); this.g.putImageData(this.img, (c.i * CH - this.x0) / this.mpp, (-(c.j + 1) * CH - this.z0) / this.mpp) } } this.ready = 1 - this.todo.length / this.ground.chunks.size; return !this.todo.length }
   private raster(k: Uint8Array, im: ImageData, n: number, s: number, ci: number, cj: number) {
     const d = im.data, a = s >> 2, b = s - 1 - a, m = 2; let q = 0
     for (let py = 0; py < n; py++) for (let px = 0; px < n; px++) {       // raster row 0 is the south edge, picture row 0 the north

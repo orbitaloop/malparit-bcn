@@ -1,0 +1,8 @@
+<!doctype html><meta charset="utf-8"><meta name="viewport" content="width=device-width"><title>What this browser can draw</title><pre id="o" style="font:11px/1.35 monospace;white-space:pre-wrap;margin:8px 70px"></pre>
+<script type="module">
+/* What this phone or browser can draw, and why the game does not start: open /dev/gl.html */
+const say = (...a) => { document.getElementById('o').textContent = a.join(' ') + '\n' + document.getElementById('o').textContent }
+addEventListener('error', e => say('ERROR', e.message)); addEventListener('unhandledrejection', e => say('REJECTED', e.reason?.stack || e.reason))
+for (const [n, o] of [['webgl', {}], ['webgl2', {}], ['webgl2 high', { powerPreference: 'high-performance', antialias: false, stencil: false }]]) { const c = document.createElement('canvas'); c.addEventListener('webglcontextcreationerror', e => say('  creation error:', e.statusMessage)); const g = c.getContext(n.split(' ')[0], o); say(n, !!g); if (g) { const d = g.getExtension('WEBGL_debug_renderer_info'); say('  ', g.getParameter(g.VERSION), '|', d ? g.getParameter(d.UNMASKED_RENDERER_WEBGL) : '', '| texture', g.getParameter(g.MAX_TEXTURE_SIZE), 'units', g.getParameter(g.MAX_TEXTURE_IMAGE_UNITS), 'varyings', g.getParameter(g.MAX_VARYING_VECTORS)); say('  ', g.getSupportedExtensions().join(' ').replaceAll('WEBGL_', '').replaceAll('EXT_', '')); g.getExtension('WEBGL_lose_context')?.loseContext() } }
+try { const { Game } = await import('/src/game/game.ts'); const g = new Game(document.body.appendChild(document.createElement('div'))); say('new Game: ok') } catch (e) { say('new Game:', e.message, '\n', e.stack) }
+</script>

@@ -19,6 +19,7 @@ export class ChaseCamera {
   // the arm between the rider and the camera, shared with the callbacks (nothing is allocated per frame)
   private ax = 0; private az = 0; private dx = 0; private dz = 0; private len = 0; private y0 = 0; private y1 = 0
   constructor(private cam: THREE.PerspectiveCamera, private city: City) {}
+  private ext = 0; private down = 0
   next() { const m: CamMode[] = ['chase', 'far', 'low', 'helmet']; this.mode = m[(m.indexOf(this.mode) + 1) % m.length]; this.first = true }
   snap(p: Player) { this.yaw = p.yaw; this.first = true; this.oy = this.op = 0 }
   /** something upright of radius r and height top (altitude) beside or on the arm: it narrows the places where the camera may stand */
@@ -59,7 +60,9 @@ export class ChaseCamera {
     this.fov = damp(this.fov, (this.mode === 'helmet' ? 72 : 58) + 13 * k * k + (p.boosting ? 7 : 0), 3.2, dt); if (Math.abs(c.fov - this.fov) > .02) { c.fov = this.fov; c.updateProjectionMatrix() }
     this.shake = Math.max(0, this.shake - dt * 1.7); const s = this.reduced ? 0 : this.shake * this.shake * .13 + (p.boosting ? .006 : 0) + (p.state === 'ride' && !p.airborne ? k * .0035 : 0), n = (a: number) => Math.sin(this.t * 37 * a + a * 9) * .6 + Math.sin(this.t * 61 * a + a * 4) * .4
     if (this.mode === 'helmet' && !fall) { const y = p.yaw + this.oy + p.yawRate * .12; c.position.copy(head); c.position.x += Math.sin(p.yaw) * .10; c.position.z += Math.cos(p.yaw) * .10; c.position.y += .06 + s * n(1); this.look.set(c.position.x + Math.sin(y) * 10, c.position.y - (.9 + this.op * 8) + p.pitch * 10, c.position.z + Math.cos(y) * 10); c.up.set(Math.cos(p.yaw) * Math.sin(p.lean * .55), 1, -Math.sin(p.yaw) * Math.sin(p.lean * .55)).normalize(); c.lookAt(this.look); this.first = false; return }
-    const base = this.mode === 'far' ? 6.2 : this.mode === 'low' ? 2.7 : 3.55, hh = this.mode === 'far' ? .27 : this.mode === 'low' ? .035 : .135, want = base + k * .9 + (p.boosting ? .35 : 0) + (fall ? 1.4 : 0), pt = clamp(hh + this.op - p.pitch * .55 + (fall ? .14 : 0), -.10, 1.25), yy = this.yaw + this.oy
+    // further away at speed and during a fall, but never at once
+    const more = k * .9 + (p.boosting ? .35 : 0) + (fall ? 1.4 : 0); this.ext = this.first ? more : damp(this.ext, more, 4.5, dt); this.down = this.first ? 0 : damp(this.down, fall ? 1 : 0, 4.5, dt)
+    const base = this.mode === 'far' ? 6.2 : this.mode === 'low' ? 2.7 : 3.55, hh = this.mode === 'far' ? .27 : this.mode === 'low' ? .035 : .135, want = base + this.ext, pt = clamp(hh + this.op - p.pitch * .55 + .14 * this.down, -.10, 1.25), yy = this.yaw + this.oy
     const ty = target.y + this.jy + (this.mode === 'low' ? -.25 : .28); this.side = damp(this.side, -p.lean * .55, 3, dt); this.h = this.first ? ty : damp(this.h, ty, 11, dt)
     const tx = target.x + this.jx + Math.cos(yy) * this.side, tz = target.z + this.jz - Math.sin(yy) * this.side, cp = Math.cos(pt), sy = Math.sin(yy), cy = Math.cos(yy)
     // the arm: first what is around it, then the walls on the way to the place chosen

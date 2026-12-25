@@ -1,6 +1,7 @@
 /** The odd jobs: offers in the street, running mission, success and failure. Draws nothing: the interface reads `offer`, `run`, `hud` and the hooks. */
 import type { Game } from './game'
 import type { L4 } from './api'
+import type { BikeKind } from '../vehicles/bikes'
 import type { Save } from './save'
 import { pct } from '../ui/i18n'
 import type { Score } from './score'
@@ -25,13 +26,13 @@ export class Missions {
   /** the mission whose marker the player is standing on */ offer: MissionDef | null = null; run: MissionDef | null = null; step = 0; t = 0; limit = 0; hud: MissionHud | null = null
   /** what must be reached now */ mark: Mark | null = null; /** false = no line: Sven guides */ gps = true
   onSay?: (who: L4, text: L4, at?: { x: number; y: number; z: number } | 'load') => void; onEnd?: (r: Result) => void; onMark?: (m: Mark | null, gps: boolean) => void; onPlace?: (p: Place, found: number, total: number) => void
-  private lv = 1; private tx = 0; private ty = 0; private vx = 0; private vy = 0; private lastV = 0; private ax = 0; private legT = 0; private legL = 1; private heard = new Set<Lang>(); private sayT = 0; private sayN = 0; private ring = false; private knock = 0; private knockT = -9; private dismissed: string | null = null; private placeT = 0; private route = ''; private hot = 0; private wasAir = false; /** sights shown to Sven on this ride, found before or not */ private shown = new Set<string>()
+  private lv = 1; private tx = 0; private ty = 0; private vx = 0; private vy = 0; private lastV = 0; private ax = 0; private legT = 0; private legL = 1; private heard = new Set<Lang>(); private sayT = 0; private sayN = 0; private ring = false; private own: BikeKind | null = null; private lent: BikeKind | null = null; private knock = 0; private knockT = -9; private dismissed: string | null = null; private placeT = 0; private route = ''; private hot = 0; private wasAir = false; /** sights shown to Sven on this ride, found before or not */ private shown = new Set<string>()
   thief: Thief | null = null; readonly ghost: Ghost; readonly net: Net
   constructor(private game: Game, private save: Save, private score: Score) {
     this.net = new Net(game); this.places = buildPlaces(game.landmarks); for (const p of this.places) { const d = this.net.snap(p.x, p.z).d; if (d > p.r - 12) p.r = Math.min(170, d + 12) } /* seen from the nearest street at the latest */ this.ghost = new Ghost(game, save); const ev = game.ctx.events
     for (const d of MISSIONS) { this.startAt.set(d.id, this.resolve(d.start)); this.stopAt.set(d.id, d.stops.map(s => this.resolve(s))) }
     ev.on('insult', e => { const l = getInsult(e.insultId)?.lang; if (this.run?.id === 'hunt' && l && !this.heard.has(l)) { this.heard.add(l); this.next(this.heard.size) } })
-    ev.on('crash', e => this.shock(e.cause === 'water' ? 1 : .2 + Math.min(.2, e.speed * .015), true)); ev.on('propHit', e => { if (e.kind === 'kerb') this.shock(Math.max(0, e.speed - 3) * .0055, false); else if (e.kind === 'scrape') this.shock(e.speed * .02, false) })
+    ev.on('crash', e => this.shock(e.cause === 'water' ? 1 : .2 + Math.min(.2, e.speed * .015), true)); ev.on('propHit', e => { if (e.kind === 'kerb') this.shock(Math.max(0, e.speed - 3) * .005, false); else if (e.kind === 'scrape') this.shock(e.speed * .02, false) })
     ev.on('bell', () => { this.ring = true })
   }
   // ---- places on the real map
@@ -48,12 +49,13 @@ export class Missions {
   // ---- life of a mission
   start(id: string, teleport = false) {
     const d = MISSIONS.find(m => m.id === id); if (!d) return false; if (this.run) this.finish(false, true); const g = this.game, s = this.startAt.get(id)!; if (g.player.state !== 'ride' && !teleport) return false
-    if (d.vehicle && g.player.kind !== d.vehicle) g.setVehicle(d.vehicle); else if (id === 'thief' && g.player.kind === 'cargo') g.setVehicle('ebike'); if (d.load) g.setLoad(d.load)
+    // the vehicle of a job is lent: the next job that brings none gives the player his own back, unless he changed in between
+    if (d.vehicle && g.player.kind !== d.vehicle) { if (g.player.kind !== this.lent) this.own = g.player.kind; this.lent = d.vehicle; g.setVehicle(d.vehicle) } else if (!d.vehicle && this.own && g.player.kind === this.lent) { g.setVehicle(this.own); this.own = this.lent = null } if (d.vehicle) { /* it came with the job */ } else if (id === 'thief' && g.player.kind === 'cargo') g.setVehicle('ebike'); if (d.load) g.setLoad(d.load)
     if (teleport) { const f = this.stopAt.get(id)![0]; let yaw = s.yaw; if (f) { const r = this.net.route(s.x, s.z, f.x, f.z); for (let k = 2; k < r.length; k += 2) if (Math.hypot(r[k] - s.x, r[k + 1] - s.z) > 6) { yaw = Math.atan2(r[k] - s.x, r[k + 1] - s.z); break } } g.teleport(s.x, s.z, yaw) }
     this.run = d; this.step = 0; this.t = 0; this.limit = 0; this.knockT = -9; this.lv = 1; this.tx = this.ty = this.vx = this.vy = 0; this.heard.clear(); this.shown.clear(); this.gps = id !== 'tourist'; this.sayT = 6; this.sayN = Math.floor(Math.random() * SVEN.length); this.offer = null; this.ring = false; this.lastV = g.player.speed; this.route = `${Math.round(s.x)},${Math.round(s.z)}`; this.save.data.missions[id] ??= { wins: 0, tries: 0 }; this.save.data.missions[id].tries++; this.save.touch()
     const L = d.stops.length && id !== 'thief' ? this.dist(g.player.pos, this.stopAt.get(id)![0]) + this.length(id) - this.dist(s, this.stopAt.get(id)![0]) : 0
     // time for somebody on his first day, falls and wrong turns included (measured with tools/scen/jobs.js). Who is fast earns more: see finish()
-    if (id === 'paella') this.limit = L / 4 + 45; if (id === 'keys') this.limit = L / 3.3 + 60; if (id === 'roses') this.limit = L / 4.5 + 60; if (id === 'hunt') this.limit = 420; if (id === 'descent') { this.limit = L / 6 + 45; this.ghost.start(this.route) }
+    if (id === 'paella') this.limit = L / 4 + 45; if (id === 'keys') this.limit = L / 3 + 70; if (id === 'roses') this.limit = L / 4.5 + 60; if (id === 'hunt') this.limit = 420; if (id === 'descent') { this.limit = L / 6 + 45; this.ghost.start(this.route) }
     if (id === 'thief') { const st = this.stopAt.get(id)!; this.thief = new Thief(g, s, st, this.net); this.thief.onHit = (n, x, y, z) => { this.onSay?.(d.client && { fr: 'Le voleur', en: 'The thief', es: 'El ladrón', ca: 'El lladre' }, THIEF[Math.min(n - 1, THIEF.length - 1)], { x, y, z }); if (n < 3) this.next(n) } }
     g.ctx.events.emit('missionStart', { id }); this.aim(); this.refresh(); return true
   }
@@ -102,7 +104,7 @@ export class Missions {
   /** the paella is a pendulum: it follows the sideways and forward accelerations, late and too far */
   private slosh(dt: number) {
     const p = this.game.player, v = p.speed, ay = Math.max(-9, Math.min(9, (v - this.lastV) / Math.max(dt, .004))); this.lastV = v; this.ax += (ay - this.ax) * Math.min(1, dt * 8); const lat = p.state === 'ride' ? v * p.yawRate : 0, w = 5.2, c = 2.1; if (p.airborne) this.wasAir = true; else if (this.wasAir) { this.wasAir = false; this.vy += 1.5; this.lv = Math.max(0, this.lv - .02) }
-    this.vx += ((lat / G) * w * w - this.tx * w * w - this.vx * c) * dt; this.vy += ((this.ax / G) * w * w - this.ty * w * w - this.vy * c) * dt; this.tx += this.vx * dt; this.ty += this.vy * dt; const a = Math.hypot(this.tx, this.ty), over = a - SPILL; if (over > 0) this.lv = Math.max(0, this.lv - over * .09 * dt)
+    this.vx += ((lat / G) * w * w - this.tx * w * w - this.vx * c) * dt; this.vy += ((this.ax / G) * w * w - this.ty * w * w - this.vy * c) * dt; this.tx += this.vx * dt; this.ty += this.vy * dt; const a = Math.hypot(this.tx, this.ty), over = a - SPILL; if (over > 0) this.lv = Math.max(0, this.lv - over * .08 * dt)
   }
   private discover(x: number, z: number) {
     const got = this.save.data.places; if (this.run?.id === 'tourist') for (const p of this.places) if (!this.shown.has(p.id) && Math.hypot(p.x - x, p.z - z) < p.r) { this.shown.add(p.id); this.lv = Math.min(1, this.lv + .12); this.sayT = 12; this.onSay?.(SPEAK, SVEN_PHOTO, 'load'); break }

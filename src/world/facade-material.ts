@@ -98,7 +98,7 @@ vec3 fMural(vec2 u, float sd){
   else { vec2 q = u/vec2(1.5,1.7); vec2 id = floor(q), f = fract(q)-.5; float hh = fh2(id+sd); vec2 r = hh<.5 ? f : vec2(-f.x,f.y); float t = step(length(r-vec2(.5)),.5)+step(length(r+vec2(.5)),.5); o = mix(mix(c,a,step(.4,fh2(id+3.))), b, t); }
   return o; }`
 const COLOR = /* glsl */`
-{ int L = int(vMt.x+.5); vec2 u = vFu.xy; float sd = vMt.y, par = vMt.z; vec3 gN = inverseTransformDirection(normalize(vNormal), viewMatrix); fV = normalize(vWp-cameraPosition); fRough = .9; fAo = vAo; fGlass = 0.; fN = vec3(0.,0.,1.); fEm = vec3(0.); vec3 tint = vTi.rgb*vTi.rgb; float hh = vFu.z;
+{ int L = int(vMt.x+.5); vec2 u = vFu.xy; float sd = vMt.y, par = vMt.z; vec3 gN = inverseTransformDirection(normalize(vNormal), viewMatrix); fV = normalize(vWp-cameraPosition); fRough = .9; fAo = clamp(vAo,0.,1.); fGlass = 0.; fN = vec3(0.,0.,1.); fEm = vec3(0.); vec3 tint = clamp(vTi.rgb,0.,1.); tint *= tint; float hh = vFu.z;
 #ifdef FAR
 if(L>=64){
   int lay = L-64; vec2 cell = floor(u), f = fract(u); vec3 hc = fh3(cell+sd*1.7); if(mod(par,4.)>1.5){ float r = hc.x; lay = ${FAR_GF}+(r<.34?1:r<.62?0:r<.74?2:r<.86?3:r<.94?5:4); }

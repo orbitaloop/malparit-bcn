@@ -6,6 +6,8 @@ import { Game } from './game/game'
 const app = document.getElementById('app')!, bar = document.getElementById('bar'), P = new URLSearchParams(location.search), n = (k: string, d: number) => P.has(k) ? +P.get(k)! : d, no = P.get('no') ?? ''
 /** says it on the loading wall, in the language of the player (index.html) */
 const fail = (k: 'gl' | 'net' | 'lost') => (window as any).__fail?.(k)
+// Safari on iPhone sometimes refuses the first 3D context of a page, while it starts: ask again for a few seconds before giving up
+for (const ms of [250, 500, 1000, 2000, 3000]) { const g = document.createElement('canvas').getContext('webgl2'); if (g) { g.getExtension('WEBGL_lose_context')?.loseContext(); break } await new Promise(r => setTimeout(r, ms)) }
 const files = fastFiles()
 let game!: Game; try { game = new Game(app) } catch (e) { fail('gl'); throw e }
 (window as any).game = game; game.engine.renderer.domElement.addEventListener('webglcontextlost', () => fail('lost'))

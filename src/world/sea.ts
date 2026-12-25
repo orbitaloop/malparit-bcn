@@ -2,7 +2,7 @@
  *  foam on the breakwaters and calm harbours. Shore maps: pipeline/horizon.py (sea part), all derived from the ground raster. */
 import * as THREE from 'three'
 import { FullScreenQuad } from 'three/addons/postprocessing/Pass.js'
-import type { Ctx } from '../core/ctx'
+import { LITE, type Ctx } from '../core/ctx'
 import type { CityGround } from './ground'
 import { TERRAIN_GLSL, terrainTexture } from './marks'
 import { once, readRows } from './pictures'
@@ -30,6 +30,8 @@ vec2 breaker(vec2 p, float q){ float n = sin(p.x*.021+p.y*.034)*.5+sin(p.x*-.047
 /* terrain under the sheet, metres from the water line, depth of the bed below 0. The terrain model is only valid on the sand side */
 void coast(vec2 p, vec3 sh, out float tr, out float q, out float bot, out float bch){ bch = 1.-smoothstep(40.,90.,sh.y); tr = -1.6; if(sh.x<8.&&sh.y<8.){ tr = terr(p); tr = mix(tr, min(tr,-.35-.16*max(0.,sh.x)), smoothstep(-2.5,.5,sh.x)); } float out_ = smoothstep(-6.,1.,sh.x); q = mix(max(0.,-tr)*9., 7.+max(sh.x,sh.y), out_); bot = mix(-tr, 1.3+min(max(sh.x,sh.y)*.045,7.)+(1.-bch)*4., smoothstep(-1.,6.,sh.x)); }
 float runup(vec2 p){ return .10*sin(uT*.83+sin(p.x*.05+p.y*.03)*1.6)+.05*sin(uT*.51+p.x*.021-p.y*.04)+.03; }`
+/** the shore map with half the pixels on each side (phones): it holds distances, which are smooth */
+function half(d: Uint8Array, w: number, h: number) { const W = w >> 1, H = h >> 1, o = new Uint8Array(W * H * 4); for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) { const i = (y * 2 * w + x * 2) * 4, k = (y * W + x) * 4; for (let c = 0; c < 4; c++) o[k + c] = (d[i + c] + d[i + 4 + c] + d[i + w * 4 + c] + d[i + w * 4 + 4 + c] + 2) >> 2 } return o }
 export class Sea {
   readonly group = new THREE.Group(); readonly shore: { meta: ShoreMeta; d: Uint8Array }; private u: Record<string, { value: any }>; private mesh!: THREE.Mesh; private haze!: THREE.Mesh
   private constructor(meta: ShoreMeta, d: Uint8Array) { this.shore = { meta, d }; this.group.name = 'sea'; this.u = { uT: { value: 0 } } }
@@ -41,12 +43,14 @@ export class Sea {
   /** The terrain model has no sea floor: its nodes climb to 8 m out at sea and pull the edge of the beaches up. Nodes in open water go down to -3.2 m, nodes next to a beach
    *  follow a beach profile. In memory only; the durable place for this rule is pipeline/terrain.py */
   private floor(ctx: Ctx, ground: CityGround) {
-    const G = ground as any, T = G.T as { x0: number; y0: number; cell: number; nx: number; ny: number; scale: number; zero: number }, H = G.H as Uint16Array, o = { edge: 0, sand: 0, calm: 0 }, m = this.shore.meta, bad = new Set<string>(), code = surfaceSampler(G)
+    const G = ground as any, T = G.T as { x0: number; y0: number; cell: number; nx: number; ny: number; scale: number; zero: number }, H = G.H as Uint16Array, o = { edge: 0, sand: 0, calm: 0 }, m = this.shore.meta, bad = new Set<string>(), code = surfaceSampler(G), wet = ground.shoal = new Uint8Array(T.nx * T.ny)
     for (let j = 0; j < T.ny; j++) for (let i = 0; i < T.nx; i++) { const x = T.x0 + i * T.cell, y = T.y0 + j * T.cell; if (x < m.x0 || y < m.y0 || x > m.x0 + m.w * m.px || y > m.y0 + m.h * m.px) continue; this.at(x, -y, o); if (o.edge < -31.5) continue; const k = j * T.nx + i, h = (H[k] - T.zero) / T.scale; let v = h, hard = false, built = false
       // a node next to paving, rocks or a building carries the quay or the breakwater: it stays above the water, at the height of a quay
       const open = o.edge > 31.5; for (let a = 0; a < 25 && !hard && !open; a++) { const c = code(x + (a % 5 - 2) * T.cell * .45, -y + (Math.floor(a / 5) - 2) * T.cell * .45); hard = c !== 7 && c !== 8 }
       // the base height of a building is baked: its nodes never move
       if (!open) for (let a = 0; a < 81 && !built; a++) built = code(x + (a % 9 - 4) * T.cell * .24, -y + (Math.floor(a / 9) - 4) * T.cell * .24) === 0
+      // near water and far from any building: the bare ground of the courtyards must not be seen in the harbour
+      { let w = open, near = false; for (let a = 0; a < 25 && !near && !open; a++) near = code(x + (a % 5 - 2) * T.cell * .25, -y + (Math.floor(a / 5) - 2) * T.cell * .25) === 0; for (let a = 0; a < 25 && !w && !near; a++) w = code(x + (a % 5 - 2) * T.cell * .5, -y + (Math.floor(a / 5) - 2) * T.cell * .5) === 8; if (w) wet[k] = 1 }
       if (built) continue; if (hard) { if (o.edge > 1) v = Math.min(h, 2) } else if (o.edge > 1 && o.sand < 45) v = Math.min(h, -1.3 - o.sand * .03); else if (o.edge > 31.5) v = -3.2; else if (o.edge > -31.5 && o.edge <= 1 && (o.sand < 1.5 || (o.edge > -2 && o.sand < 7))) { const d = Math.max(0, -o.edge); v = Math.min(h, -1.1 + .105 * d + .004 * d * d) }
       if (Math.abs(v - h) > .03) { H[k] = Math.round(v * T.scale + T.zero); for (const a of [-1, 1]) for (const b of [-1, 1]) bad.add(Math.floor((x + a) / 250) + ',' + Math.floor((y + b) / 250)) } }
     for (const key of bad) { const c = G.chunks.get(key); if (!c?.mesh) continue; c.mesh.parent?.remove(c.mesh); c.mesh.geometry.dispose(); c.mesh = undefined; ground.build(ctx, key) }
@@ -73,7 +77,7 @@ export class Sea {
     this.mesh.geometry.setDrawRange(i * 176 * 6, Infinity)
   }
   private build(ctx: Ctx, ground: CityGround, horizon?: Horizon) {
-    const { meta: m, d } = this.shore, sh = new THREE.DataTexture(d, m.w, m.h, THREE.RGBAFormat); sh.minFilter = sh.magFilter = THREE.LinearFilter; sh.needsUpdate = true; const T = terrainTexture(ground); for (const c of ground.chunks.values()) if (c.mesh) this.seabed(c.mesh); ground.dress = m => this.seabed(m)
+    const { meta: m, d } = this.shore, sh = LITE ? once(new THREE.DataTexture(half(d, m.w, m.h), m.w >> 1, m.h >> 1, THREE.RGBAFormat)) : new THREE.DataTexture(d, m.w, m.h, THREE.RGBAFormat); sh.minFilter = sh.magFilter = THREE.LinearFilter; sh.needsUpdate = true; const T = terrainTexture(ground); for (const c of ground.chunks.values()) if (c.mesh) this.seabed(c.mesh); ground.dress = m => this.seabed(m)
     Object.assign(this.u, { uSh: { value: sh }, uShB: { value: new THREE.Vector4(m.x0, -(m.y0 + m.h * m.px), 1 / (m.w * m.px), 1 / (m.h * m.px)) }, uTer: { value: T.tex }, uTerB: { value: T.box }, uRip: { value: ripples(ctx.renderer) }, uRel: { value: horizon?.relief ?? null }, uFr: { value: horizon?.frame ?? new THREE.Vector4(0, 0, 0, 0) } })
     // polar sheet: 6 % steps, dense under the rider, 13 km wide
     const A = 176, rs = [0]; for (let r = .7; r < 13400; r = Math.max(r + .45, r * 1.062)) rs.push(r); rs.push(13600); this.rings = rs; this.reach(); const pos = new Float32Array(rs.length * A * 3), ix: number[] = []; rs.forEach((r, i) => { for (let a = 0; a < A; a++) { const t = (a + (i & 1) * .5) / A * Math.PI * 2; pos.set([Math.sin(t) * r, 0, Math.cos(t) * r], (i * A + a) * 3) } if (i) for (let a = 0; a < A; a++) { const b = (a + 1) % A, p = (i - 1) * A, q = i * A; (i & 1) ? ix.push(p + a, q + a, p + b, p + b, q + a, q + b) : ix.push(p + a, q + a, q + b, p + a, q + b, p + b) } })

@@ -31,7 +31,7 @@ export function furnitureMaterial(ctx: Ctx, quat: boolean) {
         q = p+d*t; if(t==tx){ vec2 g = abs(fract(vec2(q.z,q.y)*vec2(5.,10.))-.5); col *= 1.-.25*step(.46,max(g.x,g.y)); } return vec4(col, max(0.,-q.y)); }`)
       .replace('#include <map_fragment>', `vec4 at_ = vec4(1.); int id = int(vM.z+.5); gEm = vec3(0.); float nite = uMpNight; bool tx_ = vU.x>=0.; vec2 uvA = vU;
         if(id==2) uvA.x += vI.z*.1875; else if(id==10) uvA.x += vI.z*.125; else if(id==11) uvA += vI.z<.5?vec2(0.):vI.z<1.5?vec2(.125,0.):vec2(.125,.1875); else if(id==12) uvA += vI.z<.5?vec2(0.):vI.z<1.5?vec2(.25,.046875):vec2(.125,-.078125);
-        if(tx_) at_ = texture2D(uAt,uvA); diffuseColor = vec4(vC.rgb*at_.rgb, vC.a); float dirt = 0.;
+        if(tx_) at_ = texture2D(uAt,uvA); diffuseColor = vec4(max(vC.rgb,0.)*at_.rgb, vC.a); float dirt = 0.;
         if(id==0||id==10){ vec2 q = vL.xz*7.+vec2(vI.y*37.); float n = fn(q+vL.y*5.)*.6+fn(q*3.1+vL.y*13.)*.4; dirt = smoothstep(.45,.9,n)*.28+.30*(1.-smoothstep(.0,.35,vL.y))*n; diffuseColor.rgb = mix(diffuseColor.rgb, vec3(.12,.105,.085), dirt*.55)*(.92+.16*vI.y); }
         else if(id==1){ gEm = vec3(1.,.70,.42)*nite*9.; diffuseColor.rgb *= .82; }
         else if(id==2){ gEm = at_.rgb*nite*1.5; }

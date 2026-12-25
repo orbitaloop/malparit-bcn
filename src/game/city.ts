@@ -66,6 +66,8 @@ export class City implements World {
     this.piece(a, A.s, n === E[a][0] ? 0 : A.L, out); for (const e of list.reverse()) { const fw = E[e][0] === n; this.piece(e, fw ? 0 : this.long(e), fw ? this.long(e) : 0, out); n = fw ? E[e][1] : E[e][0] } this.piece(b, T === E[b][0] ? 0 : B.L, B.s, out); out.push(B.x, B.z, x1, z1); return out
   }
   private shut?: Uint8Array
+  /** no way to see the nearest street from here, not even from two steps aside: inside a building. Under an arcade, between the pillars, it is visible */
+  walledIn(x: number, z: number) { const h = this.nearestEdge(x, z); if (h.edge < 0) return true; const o = this.along(h.edge, x, z), y = this.ground.height(x, z) + .8, dx = o.x - x, dz = o.z - z, l = Math.hypot(dx, dz) || 1; for (const s of [0, 1.8, -1.8]) if (this.colliders.ray(x - dz / l * s, z + dx / l * s, o.x, o.z, y) >= .98) return false; return true }
   /** a building of the map stands across this street for 5 m or more (64 streets of 8350): neither the GPS nor the traffic takes it */
   blocked(e: number) {
     this.shut ??= Uint8Array.from(this.graph.edges, q => { const p = q[6]; let run = 0; for (let k = 0; k + 3 < p.length; k += 2) { const m = Math.max(1, Math.ceil(Math.hypot(p[k + 2] - p[k], p[k + 3] - p[k + 1]) / 2.5)); for (let j = 0; j < m; j++) { const x = p[k] + (p[k + 2] - p[k]) * j / m, z = p[k + 1] + (p[k + 3] - p[k + 1]) * j / m; if (this.kind(x, z) !== 'building' || this.excluded(x, z)) run = 0; else if (++run > 2) return 1 } } return 0 })
