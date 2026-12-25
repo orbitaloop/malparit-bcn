@@ -90,11 +90,11 @@ export class CityGround implements Ground {
   private uMat?: THREE.Material; private uIx?: THREE.BufferAttribute
   private material(ctx: Ctx) {
     const { albedo, normal } = makeGroundTextures(ctx.renderer, ctx.quality === 'low' ? 512 : 1024), m = new THREE.MeshStandardMaterial({ roughness: .9, metalness: 0 })
-    m.defines = { ...(m.defines ?? {}), MP_GROUND: 'vMpW.y' }
+    m.defines = { ...(m.defines ?? {}), MP_GROUND: 'vMpW.y', MP_WET: 1 }
     m.onBeforeCompile = s => {
-      Object.assign(s.uniforms, { uGA: { value: albedo }, uGN: { value: normal }, uTile: { value: TILE.map((t, i) => new THREE.Vector2(1 / t, 1 / TILE_Y[i])) }, uWet: this.wet })
+      Object.assign(s.uniforms, { uGA: { value: albedo }, uGN: { value: normal }, uTile: { value: TILE.map((t, i) => new THREE.Vector2(1 / t, 1 / TILE_Y[i])) } })
       s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nattribute vec2 aMat; varying vec3 vGw; flat varying vec2 vGm;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvGw = (modelMatrix*vec4(position,1.)).xyz; vGm = vec2(aMat.x, aMat.y<0. ? aMat.y+256. : aMat.y);')
-      s.fragmentShader = s.fragmentShader.replace('#include <common>', `#include <common>\nprecision highp sampler2DArray; uniform sampler2DArray uGA, uGN; uniform vec2 uTile[16]; uniform float uWet; varying vec3 vGw; flat varying vec2 vGm; float gH; vec2 gN; float gR;
+      s.fragmentShader = s.fragmentShader.replace('#include <common>', `#include <common>\nprecision highp sampler2DArray; uniform sampler2DArray uGA, uGN; uniform vec2 uTile[16]; varying vec3 vGw; flat varying vec2 vGm; float gH; vec2 gN; float gR;
         float gh2(vec2 p){ vec3 a = fract(vec3(p.xyx)*.1031); a += dot(a,a.yzx+33.33); return fract((a.x+a.y)*a.z); } float gvn(vec2 p){ vec2 i = floor(p), f = fract(p); f = f*f*(3.-2.*f); return mix(mix(gh2(i),gh2(i+vec2(1,0)),f.x),mix(gh2(i+vec2(0,1)),gh2(i+1.),f.x),f.y); }`)
         .replace('#include <map_fragment>', `{ int L = int(vGm.x+.5); float a = vGm.y/255.*1.5707963; vec2 w = vec2(vGw.x,-vGw.z); mat2 R = mat2(cos(a),-sin(a),sin(a),cos(a)); vec2 u = R*w; if(L==10){ u = vec2(u.x, u.y+vGw.y); }
           vec2 uv = u*uTile[L]; float ds = distance(vGw, cameraPosition); vec4 A = texture(uGA, vec3(uv,float(L))); vec3 n = texture(uGN, vec3(uv,float(L))).rgb;
@@ -102,11 +102,10 @@ export class CityGround implements Ground {
           float mac = gvn(w*.045)*.55+gvn(w*.17)*.3+gvn(w*.61)*.15; diffuseColor.rgb = A.rgb*A.rgb*(.80+.42*mac); if(L!=0&&L!=9&&L!=6&&L!=12&&L!=14) diffuseColor.rgb *= vec3(.70,.695,.69); gR = A.a; gH = n.z; gN = (n.xy*2.-1.)*(1.-smoothstep(18.,60.,ds)); gN = transpose(R)*gN;
           if(L==1||L==2||L==3||L==4||L==13){ float d1 = gvn(w*.8)*.5+gvn(w*2.3)*.3+gvn(w*7.)*.2; diffuseColor.rgb *= 1.-.42*smoothstep(.48,.80,d1); vec2 gi = floor(w*2.6), gf = fract(w*2.6)-.5; float gr = gh2(gi+40.); if(gr>.80 && ds<25.){ float g = 1.-smoothstep(.045,.07,length(gf+vec2(gh2(gi)-.5,gh2(gi+3.)-.5)*.7)); diffuseColor.rgb = mix(diffuseColor.rgb, vec3(.085,.083,.078), g*.75); } if(L==1){ vec2 pq = floor(u/vec2(17.,9.)); float pr = gh2(pq+11.); diffuseColor.rgb *= .88+.22*pr; } }
           if(L==0){ float st = gvn(w*.35)*gvn(w*1.7+9.); diffuseColor.rgb *= 1.-.35*smoothstep(.42,.62,st); gR -= .22*smoothstep(.45,.6,st); vec2 mc = floor(u/19.); vec2 mp = (fract(u/19.)-.5)*19.+(vec2(gh2(mc),gh2(mc+7.))-.5)*11.; float md = length(mp); if(gh2(mc+3.)>.55 && md<.36){ float rim = smoothstep(.30,.325,md); float pt = step(.5,fract(mp.x*11.))*.4+step(.5,fract(mp.y*11.))*.4; diffuseColor.rgb = mix(vec3(.075,.07,.066)*(1.+pt), vec3(.05), rim); gR = .5; } }
-          float wt = uWet*(L==6||L==7?.4:1.); float pud = wt*smoothstep(.52,.66,gvn(w*.33)*.6+gvn(w*.9)*.4-gH*.05); diffuseColor.rgb *= 1.-.45*wt; gR = mix(mix(gR,gR*.45,wt),.03,pud); gN *= 1.-pud; }`)
+          float wt = uMpWet*(L==6||L==7?.4:1.); float pud = wt*smoothstep(.52,.66,gvn(w*.33)*.6+gvn(w*.9)*.4-gH*.05); diffuseColor.rgb *= 1.-.45*wt; gR = mix(mix(gR,gR*.45,wt),.03,pud); gN *= 1.-pud; mpPud = pud; }`)
         .replace('#include <roughnessmap_fragment>', 'float roughnessFactor = clamp(gR,.03,1.);')
         .replace('#include <normal_fragment_maps>', '{ vec3 wn = normalize(vec3(gN.x, 1., -gN.y)); vec3 gw = inverseTransformDirection(normal, viewMatrix); vec3 q = gw.y > .7 ? normalize(vec3(gw.xz/gw.y + wn.xz/wn.y, 1.)).xzy : normalize(gw+vec3(gN.x,0.,-gN.y)*.6); normal = normalize((viewMatrix*vec4(q,0.)).xyz); }')
     }
     return ctx.lit(m)
   }
-  wet = { value: 0 }
 }

@@ -7,12 +7,14 @@
 import hashlib, os, time
 from concurrent.futures import ProcessPoolExecutor
 from voices_sing import *
+import voices_matxa as matxa, voices_qwen as qwen
+QPY = os.environ.get("QWEN_PYTHON"); QW = ROOT / "raw/audio_build/qwen"  # without QWEN_PYTHON what was already read is used, the rest falls back on Piper
 VER = 5; VR = 24000; WORK = ROOT / "raw/audio_build/voices"; OUTV = ROOT / "public/assets/voices"
 UPM, SIW, VCT, THO, KER, PAO, RIC, NOR = "fr_FR-upmc-medium", "fr_FR-siwis-medium", "en_GB-vctk-medium", "de_DE-thorsten_emotional-medium", "de_DE-kerstin-medium", "it_IT-paola-medium", "it_IT-riccardo-x_low", "en_GB-northern_english_male-medium"
 # text sent to the voice instead of the written one (spelling tricks found with --check), by id
 SAYAS = {}
 # clearer diction for the takes that whisper cannot follow: less acting, slower, no change of person
-CLEAR = [{}, dict(calm=.45, slow=1.10), dict(calm=.15, slow=1.2)]
+CLEAR = [{}, dict(calm=.45, slow=1.10, vc=1), dict(calm=.15, slow=1.2, vc=2)]
 CHOICE = ROOT / "pipeline/voices_takes.json"  # {seeds: {take: seed}, clear: {take: variant}}: written by --check, kept in the repository so that a rebuild gives the same voices
 def spk(name, key):
     m = json.loads((PIPER / f"{name}.onnx.json").read_text()).get("speaker_id_map") or {}; return m.get(key, key if isinstance(key, int) else 0)
@@ -21,8 +23,10 @@ def lines():
     return json.loads(subprocess.run(["node", "--no-warnings", "--input-type=module", "-e", js], capture_output=True, text=True, check=True).stdout)
 # a person = (voice, speaker, pitch, formant, extra). Several per language and sex: each line belongs to somebody
 P = lambda v, s=None, pitch=1., formant=1., **k: dict(v=v, s=s, pitch=pitch, formant=formant, **k)
+MTX = {"m": [69, 57, 3, 38, 14, 71, 58, 74, 7, 34, 12, 46, 59, 78], "f": [70, 43, 45, 76, 22, 63, 48, 40, 8, 13, 68, 55, 1, 23]}  # speakers of Matxa, sorted by ear of whisper and by pitch
+CA = matxa.FILE.exists(); N_ = lambda q, sex: P(PAU if sex == "m" else ONA, None, 1.06 if sex == "m" else 1.0, 1.0, mx=q)
 FOLK = {
-    "ca": {"m": [P(PAU, None, 1.12, 1.0), P(PAU, None, 1.0, .95, rough=.012), P(PAU, None, 1.26, 1.05), P(PAU, None, .92, .90)], "f": [P(ONA), P(ONA, None, 1.10, 1.05), P(ONA, None, .92, .95, rough=.010), P(ONA, None, 1.18, 1.0)]},
+    "ca": {"m": [N_(q, "m") for q in MTX["m"]], "f": [N_(q, "f") for q in MTX["f"]]},
     "es": {"m": [P(DAV), P(SHA, 0, 1.05, 1.0), P(DAV, None, .90, .93, rough=.012), P(SHA, 0, 1.18, 1.05)], "f": [P(SHA, 1), P(SHA, 1, 1.10, 1.05), P(SHA, 1, .90, .95, rough=.01)]},
     "fr": {"m": [P(UPM, "pierre"), P(UPM, "pierre", 1.12, 1.04), P(UPM, "pierre", .90, .93)], "f": [P(UPM, "jessica"), P(SIW), P(UPM, "jessica", .92, .95)]},
     "en": {"m": [P(VCT, "p226"), P(VCT, "p252"), P(VCT, "p246"), P(VCT, "p311")], "f": [P(VCT, "p225"), P(VCT, "p234"), P(VCT, "p294")]},
@@ -30,25 +34,32 @@ FOLK = {
     "it": {"m": [P(PAO, None, .60, .84), P(PAO, None, .66, .87)], "f": [P(PAO), P(PAO, None, 1.08, 1.04)]},
 }
 HOSTS = {"host_m": P(PAU, None, 1.06, 1.0, L=.98), "host_f": P(ONA, None, 1.02, 1.0, L=1.0), "host_m2": P(DAV, None, 1.0, 1.0, L=.98), "night_m": P(PAU, None, .95, .96, L=1.14), "night_f": P(SHA, 1, .90, .96, L=1.14), "ad_f": P(SHA, 1, 1.08, 1.02, L=.92), "ad_m": P(PAU, None, 1.12, 1.02, L=.92), "ad_m2": P(SHA, 0, 1.06, 1.0, L=.92)}
-HOSTS_CA = {"ad_f": P(ONA, None, 1.10, 1.03, L=.92), "ad_m": P(PAU, None, 1.12, 1.02, L=.92)}
+HOSTS_CA = {"ad_f": P(ONA, None, 1.10, 1.03, L=.92, mx=43), "ad_m": P(PAU, None, 1.12, 1.02, L=.92, mx=7), "host_m": P(PAU, None, 1.04, 1.0, L=.98, mx=69), "host_f": P(ONA, None, 1.02, 1.0, L=.98, mx=70), "host_m2": P(PAU, None, 1.0, 1.0, L=.98, mx=57), "night_m": P(PAU, None, .95, .97, L=1.12, mx=38), "night_f": P(ONA, None, .92, .97, L=1.12, mx=8)}
 VOWELS = VOW | set("yʏøœæɒʌɜɚãɛ̃ɔ̃ɐᵻ")
 def seedof(*k): return int(hashlib.md5(repr(k).encode()).hexdigest()[:8], 16)
 def cast(l):
+    """the people of cast_, played by Qwen in the languages it speaks"""
+    return [(t, {**p, "vd": qwen.character(l, t, seedof(l["id"], t, "who"))} if l["lang"] in qwen.LN and s in qwen.MOOD and l["kind"] not in ("gasp", "scream") else p, s) for t, p, s in cast_(l)]
+def reading(l, p, style, seed): text = SAYAS.get(l["id"], l["text"]); return text, l["lang"], qwen.instruct(p["vd"], l["lang"], style, p.get("vc", 0)), seed
+def cast_(l):
     """-> [(take, person, style)]"""
     F = FOLK[l["lang"]]; h = seedof(l["id"]); m, f = F["m"][h % len(F["m"])], F["f"][(h // 7) % len(F["f"])]; k = l["kind"]; w = l["who"]
     old = lambda p, sex: {**p, "pitch": (1.16 if sex == "m" else .95) * (1.0), "formant": .97, "tremor": .045, "breath": .14, "L": 1.10, "old": 1}
     if k == "radio": p = (HOSTS_CA if l["lang"] == "ca" else HOSTS).get(l["voice"], HOSTS[l["voice"]]); return [("r", p, "radio" if not l["voice"].startswith("night") else "night")]
+    act = lambda p, q: {**p, "act": ACTS[seedof(l["id"], q, "act") % len(ACTS)]}
     if k == "insult":
-        s = "shout"; only = w == ["elder"]; T = [] if only else [("m", m, s), ("f", f, s)]
-        if "elder" in w: o = [("of", old(F["f"][0], "f"), s), ("om", old(F["m"][0], "m"), s)]; T += o if only else [o[h // 3 % 2]]
+        s = "shout"; only = w == ["elder"]; T = [] if only else [("m", act(m, "m"), s), ("f", act(f, "f"), s)]
+        if "elder" in w: o = [("of", act(old(F["f"][h // 5 % len(F["f"])], "f"), "of"), s), ("om", act(old(F["m"][h // 5 % len(F["m"])], "m"), "om"), s)]; T += o if only else [o[h // 3 % 2]]
         return T
-    if k.startswith("player"): return [("m", F["m"][0], "shout" if k == "player_answer" else "talk")]
+    if k.startswith("player"): return [("m", act(F["m"][0], "m") if k == "player_answer" else F["m"][0], "shout" if k == "player_answer" else "talk")]
     if k in ("police_chase", "police_down", "police_lost"): return [("p", F["m"][h % 2], "walkie"), ("p", F["f"][0], "walkie")][h % 2:h % 2 + 1]
     if k == "police_fine": return [("m", F["m"][3 % len(F["m"])], "talk"), ("f", F["f"][2], "talk")]
     if k == "police_stop": return [("m", F["m"][0], "shout"), ("f", F["f"][0], "shout")]
     if k == "taxi": return [("m", F["m"][2], "shout"), ("f", F["f"][2], "shout")][:2 if h % 2 else 1]
     if k == "courtesy": return [("of" if h % 2 else "f", old(F["f"][0], "f") if h % 2 else f, "talk"), ("m", m, "talk")]
     return [("m", m, "shout"), ("f", f, "shout")]
+# comic numbers, on the last stressed vowel mostly: how much longer it is held and what the pitch does. All of them fade with the calm of a line that was not understood
+ACTS = ["climb", "crack", "opera", "siren", "growl", "yoyo"]; HOLD = dict(climb=1.7, crack=1.9, opera=3.0, siren=2.6, growl=1.5, yoyo=2.4)
 def level(l): return {"insult": l.get("level", 3), "police_stop": 4, "taxi": 4, "waiter": 4, "near": 3, "gasp": 3, "player_fall": 2, "player_hit": 3, "player_answer": 4, "player_water": 4}.get(l["kind"], 2)
 def perform(text, p, style, lv, seed, plainv=False):
     """Piper reading -> acted line. Returns mono at VR."""
@@ -58,7 +69,9 @@ def perform(text, p, style, lv, seed, plainv=False):
     for i, q in enumerate(c):
         a = [(z.phoneme, z.num_samples / sr) for z in (q.phoneme_alignments or [])]; X.append(q.audio_float_array.astype(float)); al += a; g = .10 if style != "radio" else .2
         if i < len(c) - 1: X.append(np.zeros(secs(g, sr))); al.append(("_", g))
-    x = np.concatenate(X); x = norm(x, .7); f0, t = pw.harvest(x, sr, f0_floor=65, f0_ceil=480, frame_period=5.); f0 = pw.stonemask(x, f0, t, sr); sp = pw.cheaptrick(x, f0, t, sr); ap = pw.d4c(x, f0, t, sr); n = len(f0)
+    x = np.concatenate(X)
+    if "mx" in p and CA: x, sr, al = matxa.aligned(text, p["mx"], L, x, sr, al)
+    x = norm(x, .7); f0, t = pw.harvest(x, sr, f0_floor=65, f0_ceil=480, frame_period=5.); f0 = pw.stonemask(x, f0, t, sr); sp = pw.cheaptrick(x, f0, t, sr); ap = pw.d4c(x, f0, t, sr); n = len(f0)
     # phoneme table: stressed vowels, sentence ends
     tt = 0.; ph = []
     for s, d in al: ph.append([s, tt, tt + d]); tt += d
@@ -73,16 +86,24 @@ def perform(text, p, style, lv, seed, plainv=False):
     for i, s in enumerate(st): e = next((q for q in ph[s[3]:] if q[0] in "!?.$"), None); nx = st[i + 1][0] if i + 1 < len(st) else 1e9; s[2] = e is not None and e[1] < nx
     # how fast time runs: long stressed vowels, quick unstressed ones, short pauses
     rate = np.full(n, 1 / (1 - .10 * k)); 
-    for a, b, last, _ in st: rate[int(a / .005):int(b / .005) + 1] = 1 / ((1 + (1.25 if short else .45) * k * (r.uniform(.7, 1.2)) + .05) if last else 1 + .14 * k)
+    for a, b, last, _ in st: rate[int(a / .005):int(b / .005) + 1] = 1 / ((1 + (1.25 if short else .45) * k * (r.uniform(.7, 1.2)) * (1 + (HOLD.get(p.get('act'), 1) - 1) * (a == st[-1][0]) * (1. if short else 1.5)) + .05) if last else 1 + .14 * k)
     for s, a, b in ph:
         if s in "^$_" and b - a > .07 or s in "!?.,:;" and b - a > (.16 if style in ("radio", "night") else .10): rate[int(a / .005):int(b / .005) + 1] = (b - a) / (.16 if style in ("radio", "night") else .085)
     rate = uniform_filter1d(rate, 7); src = np.cumsum(np.concatenate([[0], rate])); src = np.arange(n)[:0] if n < 2 else np.interp(np.arange(0, int(np.sum(1 / rate))), np.concatenate([[0], np.cumsum(1 / rate)])[:n], np.arange(n)); m = len(src); i = np.clip(src.astype(int), 0, n - 2); w = np.clip(src - i, 0, 1)[:, None]
     P_ = np.exp(np.log(sp[i] + 1e-16) * (1 - w) + np.log(sp[i + 1] + 1e-16) * w); A = ap[i] * (1 - w) + ap[i + 1] * w; q = np.clip(np.round(src).astype(int), 0, n - 1); v = f0[q] > 0; F0 = f0[q].copy()
-    med = np.exp(np.log(f0[f0 > 0]).mean()) if (f0 > 0).any() else 140.; semi = np.where(v, 12 * np.log2(np.maximum(F0, 1) / med), 0); male = med < 160; y = semi * (1.10 + .45 * k); T = src * .005
+    med = np.exp(np.log(f0[f0 > 0]).mean()) if (f0 > 0).any() else 140.; semi = np.where(v, 12 * np.log2(np.maximum(F0, 1) / med), 0); male = med < 160; act = p.get('act'); fin = st[-1] if st else None; y = semi * (1.10 + .45 * k); T = src * .005
     y += 12 * np.log2(p["pitch"]) + k * (4.2 if male else 2.6) + r.uniform(-.6, .6)
     ques = text.strip().endswith("?")
     for a, b, last, _ in st: c_ = a + .45 * (b - a); y += (1.0 + 2.6 * k) * (1.5 if last else .8) * np.exp(-.5 * ((T - c_) / (.05 + .5 * (b - a))) ** 2); y += (0 if not last or ques else -1) * (1.2 + 2.5 * k) * np.clip((T - c_) / .16, 0, 1) * np.clip((b + .5 - T) / .2, 0, 1)
-    y += uniform_filter1d(r.normal(0, 1, m), 24) * (1.1 + 1.4 * k) + r.normal(0, 1, m) * 12 * p.get("rough", .004) * (1 + 1.5 * k)
+    y = uniform_filter1d(y, 5); y += uniform_filter1d(r.normal(0, 1, m), 24) * (1.1 + 1.4 * k) + r.normal(0, 1, m) * 12 * p.get("rough", .004) * (1 + 1.5 * k)
+    if act and fin:
+        a, b = fin[0], fin[1]; u = np.clip((T - a) / max(b - a, .03), 0, 1); on = (T >= a - .01) & (T <= b + .02); o = np.cumsum(on) * .005; D_ = max(o[-1], .05); w_ = np.clip(o / D_, 0, 1) * on; g = k * 1.15
+        if act == "climb": y += g * 6.5 * np.clip(T / max(b, .1), 0, 1) ** 1.6 - g * 2 
+        if act == "crack": y += g * np.where(on & (w_ > .42), 8.5 - 2 * w_, 0) + g * np.where(on & (w_ <= .42), 2., 0)
+        if act == "opera": y += on * g * (4 + 1.5 * np.sin(2 * np.pi * 5.6 * o) * np.clip(o / .18, 0, 1))
+        if act == "siren": y += on * g * (10 * np.sin(np.pi * w_ ** .8) - 1.5)
+        if act == "yoyo": y += on * g * 5 * np.sin(2 * np.pi * 3.4 * o) * np.clip(o / .08, 0, 1)
+        if act == "growl": y += -g * 5 + r.normal(0, 1, m) * g * .9
     tm = np.arange(m) * .005; tr = p.get("tremor", 0.)
     if tr: w_ = np.sin(2 * np.pi * 5.7 * tm + 1.3 * np.sin(2 * np.pi * .8 * tm)); y += 12 * np.log2(1 + tr) * w_; P_ = P_ * (1 + 1.6 * tr * w_)[:, None] ** 2
     G = np.where(v, np.clip(med * 2 ** (y / 12), 60, 620), 0); K = P_.shape[1]; fr = np.arange(K) * sr / 2 / (K - 1); fo = p["formant"] * (1 + .03 * k)
@@ -111,7 +132,7 @@ def chain(x, style, lv, seed=0):
     return fade(to_lufs(e, -17 + 1.5 * k, VR, .84), .002, .05, VR)
 def job(a):
     l, take, p, style, seed = a; lv = level(l); text = SAYAS.get(l["id"], l["text"])
-    x = scream(l["id"][-1], p, seed) if l["kind"] == "scream" else perform(text, p, style, lv, seed)
+    x = scream(l["id"][-1], p, seed) if l["kind"] == "scream" else rdwav(QW / qwen.name(*reading(l, p, style, seed)))[0] if "vd" in p and (QW / qwen.name(*reading(l, p, style, seed))).exists() else perform(text, p, style, lv, seed)
     if x is None: return None
     return chain(x, style if l["kind"] != "scream" else "shout", lv if l["kind"] != "scream" else 4, seed)
 def key(l, take, p, style, seed): return hashlib.md5(json.dumps([VER, SAYAS.get(l["id"], l["text"]), take, p, style, level(l), seed], sort_keys=True, ensure_ascii=False).encode()).hexdigest()[:16]
@@ -122,7 +143,8 @@ def work(a):
         if x is None: return None
         wav(f, x, VR)
     return f
-def choice(): c = json.loads(CHOICE.read_text()) if CHOICE.exists() else {}; return c.get("seeds", {}), c.get("clear", {})
+def choice():
+    c = json.loads(CHOICE.read_text()) if CHOICE.exists() else {}; return c.get("seeds", {}), c.get("clear", {})
 def plan(ids=None, langs=None):
     S, C = choice(); return [(l, t, {**p, **CLEAR[C.get(f"{l['id']}.{t}", 0)]}, s, S.get(f"{l['id']}.{t}", seedof(l["id"], t) % 1000)) for l in lines() if (not ids or l["id"] in ids) and (not langs or l["lang"] in langs) for t, p, s in cast(l) if have(p["v"])]
 def pack():
@@ -151,12 +173,13 @@ def check(J, rounds=6):
     while todo:
         run([a for a, _, _ in todo]); H = heard([a for a, _, _ in todo]); again = []
         for i, (a, v, rd) in enumerate(todo):
-            n = name(a); h = H.get(i, ""); m = match(a[0]["text"], h); o = best.get(n)
+            n = name(a); h = H.get(i, ""); m = match(a[0]["text"], h); m -= .3 * ((WORK / f"{key(*a)}.wav").stat().st_size / 2 / VR > 1.9 + .115 * len(a[0]["text"]))  # too long: it rambled
+            o = best.get(n)
             if o is None or m > o[0] + (.04 if v > o[5] else 0): best[n] = (m, a[4], h, key(*a), a, v)
             if best[n][0] < .72 and rd < rounds - 1: again.append((*version(a, rd + 1), rd + 1))
         print(f"{len(todo)} takes heard, {len(again)} to read again", flush=True); todo = again
     for n, (m, s, h, k_, a, v) in best.items():
-        rep[n] = dict(match=round(m, 2), heard=h, text=a[0]["text"], key=k_, voice=a[2]["v"], tried=rounds if m < .72 else 0, clear=v); S.pop(n, 0); C.pop(n, 0)
+        rep[n] = dict(match=round(m, 2), heard=h, text=a[0]["text"], key=k_, voice="qwen" if "vd" in a[2] else f"matxa {a[2]['mx']}" if "mx" in a[2] else a[2]["v"], tried=rounds if m < .72 else 0, clear=v); S.pop(n, 0); C.pop(n, 0)
         if s != seedof(a[0]["id"], a[1]) % 1000: S[n] = s
         if v: C[n] = v
     CHOICE.write_text(json.dumps(dict(seeds=dict(sorted(S.items())), clear=dict(sorted(C.items()))), indent=0)); (WORK / "report.json").write_text(json.dumps(rep, ensure_ascii=False, indent=0)); q = sorted(rep.items(), key=lambda z: z[1]["match"]); M = [v["match"] for v in rep.values()]
@@ -164,6 +187,8 @@ def check(J, rounds=6):
     for n, v in q[:45]: print(f"  {v['match']:.2f} {n} [{v['voice'][:12]}] {v['text']}  =>  {v['heard']}")
 def run(J):
     J = [a for a in J if not (WORK / f"{key(*a)}.wav").exists()]
+    Q = [q for a in J if "vd" in a[2] for q in [reading(a[0], a[2], a[3], a[4])] if not (QW / qwen.name(*q)).exists()]
+    if Q and QPY: QW.mkdir(parents=True, exist_ok=True); (QW / "jobs.json").write_text(json.dumps(Q)); subprocess.run([QPY, str(ROOT / "pipeline/voices_qwen.py"), str(QW / "jobs.json"), str(QW)], check=True)
     if J:
         with ProcessPoolExecutor(2) as ex: list(ex.map(work, J, chunksize=4))
 if __name__ == "__main__":

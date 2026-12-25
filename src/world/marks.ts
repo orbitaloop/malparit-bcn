@@ -50,7 +50,7 @@ export class Marks {
   drop(key: string) { const m = this.live.get(key); if (m) { m.geometry.dispose(); this.group.remove(m); this.live.delete(key) } }
   private material(ctx: Ctx) {
     const T = terrainTexture(this.ground), atlas = symbols(), m = new THREE.MeshStandardMaterial({ roughness: .6, transparent: true, depthWrite: false }), an = Math.min(8, ctx.renderer.capabilities.getMaxAnisotropy()); atlas.anisotropy = an
-    m.defines = { ...(m.defines ?? {}), MP_GROUND: 'vMpW.y' }
+    m.defines = { ...(m.defines ?? {}), MP_GROUND: 'vMpW.y', MP_WET: 1 }
     m.onBeforeCompile = s => {
       Object.assign(s.uniforms, { uTer: { value: T.tex }, uTerB: { value: T.box }, uSym: { value: atlas } })
       s.vertexShader = s.vertexShader.replace('#include <common>', `#include <common>\n${TERRAIN_GLSL}\nattribute vec4 iM; attribute float iL; varying vec4 vQ; flat varying float vK; varying vec3 vMn; vec3 mEye;`)
