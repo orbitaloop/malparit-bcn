@@ -20,7 +20,7 @@ export interface Deps { game: Game; save: Save; score: Score; mis: Missions; nav
 export interface Screen { el: HTMLElement; /** what is behind: 'dark' = the game under a veil, 'clear' = the game as it is, 'full' = nothing visible */ veil: 'dark' | 'clear' | 'full'; enter(arg?: any): void; leave?(): void; action?(a: Action): boolean; frame?(dt: number): void }
 const pad = () => navigator.getGamepads?.().find(g => g && g.connected && g.mapping === 'standard') ?? null, PADMENU: [number, Action, Action][] = [[0, 'hop', 'confirm'], [1, 'interact', 'back'], [14, 'radio', 'left'], [15, 'album', 'right'], [12, 'up', 'up'], [13, 'down', 'down']]
 export class Screens {
-  readonly root = h('div.screens'); private set: Record<Name, Screen>; private stack: { n: Name; arg?: any }[] = []; private raf = 0; private last = 0; private foc: HTMLElement | null = null; private shutter = h('div.shutter', null, h('div.sh-in')); repaint: () => void = () => { }
+  readonly root = h('div.screens'); private set: Record<Name, Screen>; private stack: { n: Name; arg?: any }[] = []; private raf = 0; private last = 0; private foc: HTMLElement | null = null; private shutter = h('div.shutter', null, h('div.sh-in')); repaint: () => void = () => { }; /** the ride starts */ onRide?: () => void
   constructor(readonly d: Deps) {
     d.ui = this; this.set = { title: new Title(d), pause: new Pause(d), settings: new SettingsScreen(d), controls: new Controls(d), credits: new Credits(d), map: new MapScreen(d), album: new Album(d), photo: new Photo(d) }
     for (const k in this.set) { const s = this.set[k as Name]; s.el.classList.add('screen', k + '-s', 'v-' + s.veil); this.root.append(s.el) } this.root.append(this.shutter)
@@ -44,7 +44,7 @@ export class Screens {
   relang() { const p = this.stack.at(-1); if (p) { const f = this.foc?.dataset.k; this.set[p.n].enter(p.arg); if (f) this.focus(this.set[p.n].el.querySelector(`[data-k="${f}"]`), false) } }
   /** the metal shutter of a shop: down, do(), up */
   roll(f: () => void) { if (this.d.game.settings.reducedMotion) { f(); return } const s = this.shutter; this.sound('shutter'); s.className = 'shutter down'; setTimeout(() => { f(); requestAnimationFrame(() => requestAnimationFrame(() => { s.className = 'shutter up'; setTimeout(() => { if (s.className === 'shutter up') s.className = 'shutter' }, 420) })) }, 270) }
-  ride() { this.roll(() => { const c = this.cur; if (c) this.hide(c); this.stack.length = 0; this.veil(); this.d.game.start(); this.d.hud.resize() }) }
+  ride() { this.roll(() => { const c = this.cur; if (c) this.hide(c); this.stack.length = 0; this.veil(); this.d.game.start(); this.d.hud.resize(); this.onRide?.() }) }
   toTitle() { this.roll(() => { const g = this.d.game; this.d.mis.abandon(); const c = this.cur; if (c) this.hide(c); this.stack.length = 0; if (g.mode === 'pause') g.pause(false); g.toTitle(); this.open('title') }) }
   // ---- focus
   focus(b: HTMLElement | null, loud = true) { if (b === this.foc) return; this.foc?.classList.remove('foc'); this.foc = b; if (b) { b.classList.add('foc'); if (loud) { this.sound('move'); b.scrollIntoView({ block: 'nearest', inline: 'nearest' }); b.dispatchEvent(new CustomEvent('foc')) } } }

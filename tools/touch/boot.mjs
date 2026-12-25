@@ -1,0 +1,12 @@
+/** The wall of the loading, upright and in landscape, then the title: the name must not move from one to the other. Use with --arg early=1 --url http://localhost:5199/   --arg insets=1 */
+export default async T => {
+  const lay = () => T.ev(() => { const B = document.getElementById('boot'); if (!B) return null; const r = e => { const q = e.getBoundingClientRect(); return [q.left, q.top, q.right, q.bottom].map(Math.round) }, W = innerWidth, H = innerHeight; return { W, H, tiles: [...B.querySelectorAll('.m i')].map(r), note: r(B.querySelector('.n')) } })
+  await T.wait(700); for (const [w, h] of [[390, 844], [844, 390]]) {
+    if (T.args.insets) await T.insets(...(w > h ? [0, 59, 21, 59] : [59, 0, 34, 0])); await T.size(w, h); const q = await lay(); if (!q) { T.say('the wall is already gone at ' + w); break } await T.ev(() => document.querySelectorAll('#boot .m i').forEach(e => e.classList.add('on'))); await T.wait(250); await T.shot(`wall-${w}`)
+    const all = [...q.tiles, q.note]; T.check(`wall ${w}x${h}: everything inside`, all.every(r => r[0] >= 0 && r[1] >= 0 && r[2] <= w && r[3] <= h), q.note); T.check(`wall ${w}x${h}: the note is under the name`, Math.max(...q.tiles.map(r => r[3])) <= q.note[1] + 2, [Math.max(...q.tiles.map(r => r[3])), q.note[1]]); if (w > h) T.first = q.tiles
+  }
+  await T.page.waitForFunction('window.__ready===true', { timeout: 60000, polling: 200 }); await T.wait(1500); await T.shot('title'); const m = await T.ev(() => [...document.querySelectorAll('.mural .tile')].map(e => { const q = e.getBoundingClientRect(); return [q.left, q.top, q.right, q.bottom].map(Math.round) }))
+  if (T.first) T.check('the name does not move', T.first.every((r, k) => r.every((v, j) => Math.abs(v - m[k][j]) <= 2)), [T.first[0], m[0], T.first[8], m[8]])
+  const g = await T.at('.title-s .ride'); await T.press('.title-s .arr.r'); await T.wait(200); T.check('next ride', (await T.ev(() => document.querySelector('.c-n').textContent)).startsWith('2')); await T.press('.title-s .sw button:nth-child(3)'); await T.wait(200); await T.shot('title-paint'); const a = await T.audit({ insets: T.args.insets ? [0, 59, 21, 59] : [0, 0, 0, 0] }); T.check('title with a paint to buy', !a.small.length && !a.over.length && !a.cut.length && !a.out.length, a)
+  await T.tap(g.x, g.y); await T.wait(1600); T.check('one press and we ride', await T.ev(() => game.mode === 'play')); await T.wait(400); await T.shot('first-ride'); T.check('the two sentences for the thumbs', await T.ev(() => document.querySelectorAll('.t-tip.on').length === 2))
+}

@@ -4,6 +4,7 @@ import type { Ctx } from '../core/ctx'
 import type { CityGround } from './ground'
 import { hash, InstSet, type ViewCull } from './furniture-inst'
 import { FLAY, furnitureDepth, furnitureMaterial, packTint } from './furniture-material'
+import { once } from './pictures'
 import { furnitureModels, type FKind, type Model } from './furniture-models'
 export type SignalState = 'red' | 'amber' | 'green'
 export interface Signal { x: number; z: number; yaw: number; arm: boolean; state: SignalState }
@@ -84,6 +85,6 @@ export class Furniture {
     for (let i = 0; i < n; i++) { const x = (L[i * 5] - x0) / px - .5, z = (L[i * 5 + 2] - z0) / px - .5, t = L[i * 5 + 3], H = (t === 0 ? 8 : 4.6) / px, A = t === 0 ? 215 : 190, R = (t === 0 ? 19 : 13) / px, H2 = H * H; for (let b = Math.max(0, Math.ceil(z - R)); b <= Math.min(h - 1, z + R); b++) for (let a = Math.max(0, Math.ceil(x - R)); a <= Math.min(w - 1, x + R); a++) { const q = (a - x) ** 2 + (b - z) ** 2; if (q > R * R) continue; const e = H2 / (H2 + q), v = A * e * Math.sqrt(e) * (1 - q / (R * R)); acc[b * w + a] += v * v } }
     // energy sum, then a curve with a low plateau between the lamps and a soft peak below them: pools of light stay pools, and four rows of lamps on an avenue do not turn the night into day
     for (let o = 0; o < d.length; o++) if (acc[o] > 0) { d[o] = 30 * (1 - Math.exp(-acc[o] / 3000)) + 125 * (1 - Math.exp(-acc[o] / 30000)) }
-    const t = new THREE.DataTexture(d, w, h, THREE.RedFormat, THREE.UnsignedByteType); t.minFilter = t.magFilter = THREE.LinearFilter; t.unpackAlignment = 1; t.needsUpdate = true; return this.lm = { texture: t, box: new THREE.Vector4(x0, z0, 1 / (w * px), 1 / (h * px)) }
+    const t = once(new THREE.DataTexture(d, w, h, THREE.RedFormat, THREE.UnsignedByteType)); t.minFilter = t.magFilter = THREE.LinearFilter; t.unpackAlignment = 1; t.needsUpdate = true; return this.lm = { texture: t, box: new THREE.Vector4(x0, z0, 1 / (w * px), 1 / (h * px)) }
   }
 }

@@ -1,6 +1,7 @@
 /** Tiling materials of the facades, drawn by the GPU at load time into two texture arrays.
  *  albedo.rgb = sqrt(linear), albedo.a = roughness; normal.rg = normal, normal.b = cavity (1 = high), normal.a = how much the tint applies. Heights in eval() are in metres. */
 import * as THREE from 'three'
+import { LITE } from '../core/ctx'
 import { FullScreenQuad } from 'three/addons/postprocessing/Pass.js'
 import { NOISE } from './ground-textures'
 import { MTILE, NLAYERS } from './facade-layers'
@@ -65,8 +66,8 @@ void main(){ S s = eval(vUv); if(uMode==0){ if(uLayer==0) gl_FragColor = vec4(s.
   float e = uPx; float hx = eval(fract(vUv+vec2(e,0.))).h-eval(fract(vUv-vec2(e,0.))).h, hy = eval(fract(vUv+vec2(0.,e))).h-eval(fract(vUv-vec2(0.,e))).h; vec2 n = -vec2(hx,hy)/(2.*e*uT); n /= sqrt(1.+dot(n,n));
   float cav = 0.; for(int i=0;i<8;i++){ float a = float(i)*.7854; cav += eval(fract(vUv+vec2(cos(a),sin(a))*e*5.)).h; } cav = s.h-cav/8.; gl_FragColor = vec4(n*.5+.5, clamp(.5+cav*90.,0.,1.), clamp(s.t,0.,1.)); }`
 export function makeFacadeTextures(r: THREE.WebGLRenderer, size = 512, aniso = 8) {
-  const mk = () => new THREE.WebGLArrayRenderTarget(size, size, NLAYERS, { depthBuffer: false, generateMipmaps: false, minFilter: THREE.LinearMipmapLinearFilter, magFilter: THREE.LinearFilter, wrapS: THREE.RepeatWrapping, wrapT: THREE.RepeatWrapping, anisotropy: aniso })
-  const A = mk(), N = mk(), m = new THREE.ShaderMaterial({ vertexShader: 'varying vec2 vUv; void main(){ vUv = uv; gl_Position = vec4(position.xy,0.,1.); }', fragmentShader: GL, uniforms: { uLayer: { value: 0 }, uMode: { value: 0 }, uT: { value: 1 }, uPx: { value: 1 / size } }, depthTest: false, depthWrite: false }), q = new FullScreenQuad(m), o = r.getRenderTarget()
+  const mk = (size: number) => new THREE.WebGLArrayRenderTarget(size, size, NLAYERS, { depthBuffer: false, generateMipmaps: false, minFilter: THREE.LinearMipmapLinearFilter, magFilter: THREE.LinearFilter, wrapS: THREE.RepeatWrapping, wrapT: THREE.RepeatWrapping, anisotropy: aniso })
+  const A = mk(size), N = mk(LITE ? size / 2 : size), m = new THREE.ShaderMaterial({ vertexShader: 'varying vec2 vUv; void main(){ vUv = uv; gl_Position = vec4(position.xy,0.,1.); }', fragmentShader: GL, uniforms: { uLayer: { value: 0 }, uMode: { value: 0 }, uT: { value: 1 }, uPx: { value: 1 / size } }, depthTest: false, depthWrite: false }), q = new FullScreenQuad(m), o = r.getRenderTarget()
   for (const [t, mode] of [[A, 0], [N, 1]] as const) for (let i = 0; i < NLAYERS; i++) { t.texture.generateMipmaps = i === NLAYERS - 1; m.uniforms.uLayer.value = i; m.uniforms.uMode.value = mode; m.uniforms.uT.value = MTILE[i]; r.setRenderTarget(t, i); q.render(r) }
   r.setRenderTarget(o); q.dispose(); m.dispose(); return { albedo: A.texture, normal: N.texture, dispose() { A.dispose(); N.dispose() } }
 }

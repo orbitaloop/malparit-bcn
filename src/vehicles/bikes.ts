@@ -4,6 +4,7 @@ import type { Ctx } from '../core/ctx'
 import { PART, LIGHT } from './tables'
 import { baseMaterial, patchVehicle, vehShared } from './matlib'
 import { decode, fetchPack, type PackEntry } from './load'
+import { forget } from '../actors/pictures'
 import metaJson from './bikes.meta.json'
 import binUrl from '/assets/vehicles/bikes.bin?url'
 
@@ -68,7 +69,7 @@ function geometry(name: string, bin: Uint8Array) {
   let g = geoms.get(name); if (g) return g
   const e = (metaJson as any)[name] as PackEntry, s = decode(e, bin), n = e.nv, si = new Uint8Array(n * 4), sw = new Uint8Array(n * 4); for (let i = 0; i < n; i++) { si[i * 4] = s.D[i * 4 + 1]; sw[i * 4] = 255 }
   g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.BufferAttribute(s.P, 4, true)); g.setAttribute('normal', new THREE.BufferAttribute(s.N, 4, true)); g.setAttribute('uv', new THREE.BufferAttribute(s.U, 2, true)); g.setAttribute('aD', new THREE.BufferAttribute(s.D, 4)); g.setAttribute('skinIndex', new THREE.BufferAttribute(si, 4)); g.setAttribute('skinWeight', new THREE.BufferAttribute(sw, 4, true)); g.setIndex(new THREE.BufferAttribute(s.I, 1))
-  g.setDrawRange(e.lods[0][0][0], e.lods[0][0][1]); g.boundingSphere = new THREE.Sphere(new THREE.Vector3(), 2); geoms.set(name, g); return g
+  g.setDrawRange(e.lods[0][0][0], e.lods[0][0][1]); g.boundingSphere = new THREE.Sphere(new THREE.Vector3(), 2); forget(g); geoms.set(name, g); return g
 }
 const COLORS: Record<BikeKind, [number, number, number, number]> = { patinet: [0x4b4e54, .5, 0xe2560c, 0], bici: [0xb5121b, .0, 0xe6e5e0, 0], ebike: [0x6b7257, .15, 0x1b1c1e, 0], fixie: [0x17403f, .25, 0xc9501a, 0], cargo: [0x1e2b2f, .1, 0xc98a2b, 0] }
 const _p = new THREE.Vector3()
@@ -96,7 +97,7 @@ export function createBike(kind: BikeKind, ctx: Ctx): Bike {
     const g = geometry('bike_' + kind, bin); U.uSc.value = meta.scale
     // bind in model space whatever the current pose of the root is; glass is a second mesh because it casts no shadow
     const inv = pos.map(p => new THREE.Matrix4().makeTranslation(-p.x, -p.y, -p.z)), sk = new THREE.Skeleton(bones, inv), bm = new THREE.Matrix4().makeScale(meta.scale, meta.scale, meta.scale)
-    mats.forEach((m, i) => { const [st, n] = meta.lods[0][i]; if (!n) return; let gi = g; if (i) { gi = new THREE.BufferGeometry(); gi.attributes = g.attributes; gi.setIndex(g.index); gi.setDrawRange(st, n); gi.boundingSphere = g.boundingSphere } const o = new THREE.SkinnedMesh(gi, m); o.castShadow = !i; o.receiveShadow = true; o.frustumCulled = false; o.renderOrder = i; o.name = 'bike-' + (i ? 'glass' : 'body'); root.add(o); o.bind(sk, bm); meshes.push(o) })
+    mats.forEach((m, i) => { const [st, n] = meta.lods[0][i]; if (!n) return; let gi = g; if (i) { gi = new THREE.BufferGeometry(); gi.attributes = g.attributes; gi.setIndex(g.index); gi.setDrawRange(st, n); gi.boundingSphere = g.boundingSphere } const o = new THREE.SkinnedMesh(gi, m); o.castShadow = !i; o.receiveShadow = true; o.boundingSphere = new THREE.Sphere(new THREE.Vector3(), 2); o.frustumCulled = false; o.renderOrder = i; o.name = 'bike-' + (i ? 'glass' : 'body'); root.add(o); o.bind(sk, bm); meshes.push(o) })
     api.setLoad(wantLoad)
   })
   const q = new THREE.Quaternion(), pd = A.pedalTilt ?? 0

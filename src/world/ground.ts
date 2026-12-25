@@ -1,25 +1,51 @@
 /** Real street surfaces: exact terrain, polygons from pipeline/ground.py, curbs, and the surface queries of the game. */
+import { binStream } from '../core/bin'
 import * as THREE from 'three'
 import type { Ctx, Ground, GroundKind } from '../core/ctx'
 import { makeGroundTextures, TILE, TILE_Y } from './ground-textures'
+import { release, send } from './pictures'
 export const CURB = 0.13
 const KINDS: GroundKind[] = ['building', 'road', 'sidewalk', 'cycle', 'tram', 'plaza', 'park', 'sand', 'water', 'building', 'cycle']
 const LOW = new Set([0, 9, 12, 14])         // materials at road level; + 16 = same material but raised (cycle lane on a sidewalk)
 interface Terr { x0: number; y0: number; cell: number; nx: number; ny: number; scale: number; zero: number }
+const PX = 500      // pixels of the surface raster per side of a chunk, 0.5 m each
+/** One chunk. Its surface raster is kept as runs (row starts, then x << 5 | code for every change along a row): 10 MB for the whole city, 126 MB as pixels. */
+export class GroundChunk {
+  mesh?: THREE.Mesh; runs?: Uint16Array
+  constructor(readonly i: number, readonly j: number, /** its part of ground.bin, the raster is dropped once it is read */ public buf: ArrayBuffer) { }
+  code(px: number, py: number) { const R = this.runs!; let a = R[py], b = R[py + 1] - 1; while (a < b) { const m = (a + b + 1) >> 1; if (R[m] >> 5 <= px) a = m; else b = m - 1 } return R[a] & 31 }
+  pack(k: Uint8Array) { const n = new Uint16Array(PX * PX + PX + 1); let o = PX + 1; for (let y = 0, p = 0; y < PX; y++) { n[y] = o; for (let x = 0, c = -1; x < PX; x++, p++) if (k[p] !== c) n[o++] = x << 5 | (c = k[p]) } n[PX] = o; this.runs = n.slice(0, o) }
+  private static open: GroundChunk[] = []; private px?: Uint8Array
+  /** the raster as pixels, for code that reads a whole chunk. The last few stay open */
+  get kind(): Uint8Array | undefined {
+    const R = this.runs; if (!R || this.px) return this.px; const k = this.px = new Uint8Array(PX * PX); for (let y = 0; y < PX; y++) for (let a = R[y], e = R[y + 1]; a < e; a++) k.fill(R[a] & 31, y * PX + (R[a] >> 5), y * PX + (a + 1 < e ? R[a + 1] >> 5 : PX))
+    const L = GroundChunk.open; L.push(this); if (L.length > 4) L.shift()!.px = undefined; return k
+  }
+}
+/** Reads a file and hands over its records while it arrives: it is never whole in memory. index: [.., .., offset, length], sorted by offset */
+async function records(url: string, index: number[][], cb: (at: number, buf: ArrayBuffer) => void) {
+  const rd = (await binStream(url)).getReader(); let k = 0, pos = 0, out: Uint8Array | undefined, n = 0
+  for (; ;) {
+    const { done, value: v } = await rd.read(); if (done) break
+    for (let p = 0; p < v.length && k < index.length;) { const [, , off, len] = index[k]; if (pos + p < off) { p = Math.min(v.length, off - pos); continue } out ??= new Uint8Array(len); const m = Math.min(len - n, v.length - p); out.set(v.subarray(p, p + m), n); n += m; p += m; if (n === len) { cb(k++, out.buffer as ArrayBuffer); out = undefined; n = 0 } }
+    pos += v.length
+  }
+  if (k < index.length) throw new Error(url + ' is cut')
+}
 export class CityGround implements Ground {
-  chunks = new Map<string, { i: number; j: number; mesh?: THREE.Mesh; kind?: Uint8Array; off: number; len: number }>()
+  chunks = new Map<string, GroundChunk>()
   group = new THREE.Group(); bounds!: number[]; readonly CH: number; private H: Uint16Array; private T: Terr; mat!: THREE.MeshStandardMaterial
-  private constructor(private buf: ArrayBuffer, meta: any, h: ArrayBuffer) { this.CH = meta.chunk; this.T = meta.terrain; this.H = new Uint16Array(h); this.bounds = meta.bounds; for (const [i, j, off, len] of meta.index) this.chunks.set(i + ',' + j, { i, j, off, len }) }
+  private constructor(meta: any, h: ArrayBuffer) { this.CH = meta.chunk; this.T = meta.terrain; this.H = new Uint16Array(h); this.bounds = meta.bounds }
   static async load(base = './data/') {
-    const [m, b, h] = await Promise.all([fetch(base + 'ground.json').then(r => r.json()), fetch(base + 'ground.bin').then(r => r.arrayBuffer()), fetch(base + 'terrain.bin').then(r => r.arrayBuffer())])
-    return new CityGround(b, m, h)
+    const [m, h] = await Promise.all([fetch(base + 'ground.json').then(r => r.json()), fetch(base + 'terrain.bin').then(r => r.arrayBuffer())]), g = new CityGround(m, h), ix = [...m.index as number[][]].sort((a, b) => a[2] - b[2])
+    await records(base + 'ground.bin', ix, (k, buf) => { const [i, j] = ix[k]; g.chunks.set(i + ',' + j, new GroundChunk(i, j, buf)) }); return g
   }
   /** terrain only, without curbs. z is south, so the grid uses y = -z */
   terrain(x: number, z: number) {
     const T = this.T, u0 = (x - T.x0) / T.cell, v0 = (-z - T.y0) / T.cell, i = Math.max(0, Math.min(T.nx - 2, Math.floor(u0))), j = Math.max(0, Math.min(T.ny - 2, Math.floor(v0))), u = u0 - i, v = v0 - j, k = j * T.nx + i, H = this.H
     const a = H[k], b = H[k + 1], c = H[k + T.nx], d = H[k + T.nx + 1]; return ((u >= v ? a + (b - a) * u + (d - b) * v : a + (d - c) * u + (c - a) * v) - T.zero) / T.scale
   }
-  code(x: number, z: number) { const C = this.CH, y = -z, i = Math.floor(x / C), j = Math.floor(y / C), c = this.chunks.get(i + ',' + j); if (!c) return 8; if (!c.kind) return 2; const px = Math.min(499, ((x - i * C) * 2) | 0), py = Math.min(499, ((y - j * C) * 2) | 0); return c.kind[py * 500 + px] }
+  code(x: number, z: number) { const C = this.CH, y = -z, i = Math.floor(x / C), j = Math.floor(y / C), c = this.chunks.get(i + ',' + j); if (!c) return 8; if (!c.runs) return 2; return c.code(Math.min(PX - 1, ((x - i * C) * 2) | 0), Math.min(PX - 1, ((y - j * C) * 2) | 0)) }
   kind(x: number, z: number): GroundKind { return KINDS[this.code(x, z) & 15] }
   /** 0 at road level, 1 on the sidewalk level */
   up(x: number, z: number) { const k = this.code(x, z); return k === 1 || k === 4 || k === 8 || k === 3 ? 0 : 1 }
@@ -28,36 +54,38 @@ export class CityGround implements Ground {
   wheelHeight(x: number, z: number) { const e = 0.16; return this.terrain(x, z) + CURB * 0.25 * (this.up(x - e, z) + this.up(x + e, z) + this.up(x, z - e) + this.up(x, z + e)) }
   async inflate(onProgress?: (f: number) => void) {
     const cs = [...this.chunks.values()]; let n = 0
-    const one = async (c: (typeof cs)[0]) => { const h = new Uint32Array(this.buf, c.off, 5), end = c.off + c.len; let p = c.off + 20 + h[1] * (h[4] & 1 ? 4 : 2); p = Math.ceil((p - c.off) / 4) * 4 + c.off + h[0] * 4 + h[2] * 8 + h[0] * 2; const s = new Blob([new Uint8Array(this.buf, p, Math.min(h[3], end - p))]).stream().pipeThrough(new DecompressionStream('deflate')); c.kind = new Uint8Array(await new Response(s).arrayBuffer()); onProgress?.(++n / cs.length) }
+    const one = async (c: GroundChunk) => { const h = new Uint32Array(c.buf, 0, 5), end = c.buf.byteLength; let p = 20 + h[1] * (h[4] & 1 ? 4 : 2); p = Math.ceil(p / 4) * 4 + h[0] * 4 + h[2] * 8 + h[0] * 2; const s = new Blob([new Uint8Array(c.buf, p, Math.min(h[3], end - p))]).stream().pipeThrough(new DecompressionStream('deflate')); c.pack(new Uint8Array(await new Response(s).arrayBuffer())); c.buf = c.buf.slice(0, p); onProgress?.(++n / cs.length) }
     for (let i = 0; i < cs.length; i += 24) await Promise.all(cs.slice(i, i + 24).map(one))
   }
   build(ctx: Ctx, key: string) {
-    const c = this.chunks.get(key); if (!c || c.mesh) return c?.mesh; const C = this.CH, h = new Uint32Array(this.buf, c.off, 5), [nv, ni, nk, , fl] = h, wide = fl & 1, nq = fl >> 1; let p = c.off + 20
-    const idx = wide ? new Uint32Array(this.buf.slice(p, p + ni * 4)) : new Uint16Array(this.buf.slice(p, p + ni * 2)); p += ni * (wide ? 4 : 2); p = Math.ceil((p - c.off) / 4) * 4 + c.off
-    const V = new Int16Array(this.buf, p, nv * 2); p += nv * 4; const K = new Int16Array(this.buf, p, nk * 4); p += nk * 8; const mt = new Uint8Array(this.buf, p, nv); p += nv; const an = new Uint8Array(this.buf, p, nv)
-    const N = nv + nk * 10, pos = new Float32Array(N * 3), nor = new Int8Array(N * 3), mm = new Uint8Array(N * 2), I = new Uint32Array(ni + nk * 24), ox = (c.i + .5) * C, oz = -(c.j + .5) * C, e = 6
+    const c = this.chunks.get(key); if (!c || c.mesh) return c?.mesh; const C = this.CH, B = c.buf, h = new Uint32Array(B, 0, 5), [nv, ni, nk, , fl] = h, wide = fl & 1, nq = fl >> 1; let p = 20
+    const idx = wide ? new Uint32Array(B, p, ni) : new Uint16Array(B, p, ni); p += ni * (wide ? 4 : 2); p = Math.ceil(p / 4) * 4
+    const V = new Int16Array(B, p, nv * 2); p += nv * 4; const K = new Int16Array(B, p, nk * 4); p += nk * 8; const mt = new Uint8Array(B, p, nv); p += nv; const an = new Uint8Array(B, p, nv)
+    const N = nv + nk * 10, pos = new Float32Array(N * 3), nm = new ArrayBuffer(N * 8), nor = new Int8Array(nm), mm = new Uint8Array(nm), I = N < 65536 ? new Uint16Array(ni + nk * 24) : new Uint32Array(ni + nk * 24) /* strides of 4 bytes: Metal copies anything else */, ox = (c.i + .5) * C, oz = -(c.j + .5) * C, e = 6
     let y0 = 1e9, y1 = -1e9
     for (let k = 0; k < nv; k++) {
       const x = ox + V[2 * k] / 100, z = oz - V[2 * k + 1] / 100, m = mt[k]; let y = this.terrain(x, z) + (LOW.has(m) ? 0 : CURB); if (m === 12) y = this.terrain(x, z) < 4 ? -3 : y - .05
-      pos[3 * k] = x - ox; pos[3 * k + 1] = y; pos[3 * k + 2] = z - oz; const gx = this.terrain(x - e, z) - this.terrain(x + e, z), gz = this.terrain(x, z - e) - this.terrain(x, z + e), l = 127 / Math.hypot(gx, 2 * e, gz); nor[3 * k] = gx * l; nor[3 * k + 1] = 2 * e * l; nor[3 * k + 2] = gz * l; mm[2 * k] = m & 15; mm[2 * k + 1] = an[k]; if (y < y0) y0 = y; if (y > y1) y1 = y
+      pos[3 * k] = x - ox; pos[3 * k + 1] = y; pos[3 * k + 2] = z - oz; const gx = this.terrain(x - e, z) - this.terrain(x + e, z), gz = this.terrain(x, z - e) - this.terrain(x, z + e), l = 127 / Math.hypot(gx, 2 * e, gz); nor[8 * k] = gx * l; nor[8 * k + 1] = 2 * e * l; nor[8 * k + 2] = gz * l; mm[8 * k + 4] = m & 15; mm[8 * k + 5] = an[k]; if (y < y0) y0 = y; if (y > y1) y1 = y
     }
     for (let k = 0; k < ni; k += 3) { I[k] = idx[k]; I[k + 1] = idx[k + 1]; I[k + 2] = idx[k + 2] }
-    let v = nv, q = ni; const put = (x: number, y: number, z: number, nx: number, ny: number, nz: number, a: number) => { pos[3 * v] = x - ox; pos[3 * v + 1] = y; pos[3 * v + 2] = z - oz; nor[3 * v] = nx * 127; nor[3 * v + 1] = ny * 127; nor[3 * v + 2] = nz * 127; mm[2 * v] = 10; mm[2 * v + 1] = a; return v++ }
+    let v = nv, q = ni; const put = (x: number, y: number, z: number, nx: number, ny: number, nz: number, a: number) => { pos[3 * v] = x - ox; pos[3 * v + 1] = y; pos[3 * v + 2] = z - oz; nor[8 * v] = nx * 127; nor[8 * v + 1] = ny * 127; nor[8 * v + 2] = nz * 127; mm[8 * v + 4] = 10; mm[8 * v + 5] = a; return v++ }
     for (let k = 0; k < nk; k++) {        // curb stone: rounded edge, face towards the road (road is on the left of a->b, y north)
       const ax = ox + K[4 * k] / 100, az = oz - K[4 * k + 1] / 100, bx = ox + K[4 * k + 2] / 100, bz = oz - K[4 * k + 3] / 100, L = Math.hypot(bx - ax, bz - az) || 1, tx = (bx - ax) / L, tz = (bz - az) / L, lx = tz, lz = -tx, ya = this.terrain(ax, az), yb = this.terrain(bx, bz), W = .24, ang = ((Math.atan2(-tz, tx) / (Math.PI / 2) % 1 + 1) % 1) * 255
-      if (k >= nk - nq) { const w = [put(ax, -4, az, lx, 0, lz, ang), put(ax, ya + CURB, az, lx, 0, lz, ang), put(bx, -4, bz, lx, 0, lz, ang), put(bx, yb + CURB, bz, lx, 0, lz, ang)]; for (const t of w) mm[2 * t] = 8; I[q++] = w[0]; I[q++] = w[1]; I[q++] = w[2]; I[q++] = w[1]; I[q++] = w[3]; I[q++] = w[2]; continue }
+      if (k >= nk - nq) { const w = [put(ax, -4, az, lx, 0, lz, ang), put(ax, ya + CURB, az, lx, 0, lz, ang), put(bx, -4, bz, lx, 0, lz, ang), put(bx, yb + CURB, bz, lx, 0, lz, ang)]; for (const t of w) mm[8 * t + 4] = 8; I[q++] = w[0]; I[q++] = w[1]; I[q++] = w[2]; I[q++] = w[1]; I[q++] = w[3]; I[q++] = w[2]; continue }
       const s: number[] = []; for (const [x, z, y, d] of [[ax, az, ya, 0], [bx, bz, yb, 1]] as const) { s.push(put(x, y - .05, z, lx, 0.05, lz, ang), put(x, y + CURB - .028, z, lx * .95, .3, lz * .95, ang), put(x - lx * .022, y + CURB + .004, z - lz * .022, lx * .35, .93, lz * .35, ang), put(x - lx * W, y + CURB + .004, z - lz * W, 0, 1, 0, ang), put(x - lx * W, y + CURB - .02, z - lz * W, 0, 1, 0, ang)) }
       for (let f = 0; f < 4; f++) { I[q++] = s[f]; I[q++] = s[f + 1]; I[q++] = s[5 + f]; I[q++] = s[f + 1]; I[q++] = s[6 + f]; I[q++] = s[5 + f] }
     }
-    const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.BufferAttribute(pos, 3)); g.setAttribute('normal', new THREE.BufferAttribute(nor, 3, true)); g.setAttribute('aMat', new THREE.BufferAttribute(mm, 2, false)); g.setIndex(new THREE.BufferAttribute(I, 1)); g.computeBoundingSphere()
-    const mesh = new THREE.Mesh(g, this.mat ??= this.material(ctx)); mesh.position.set(ox, 0, oz); mesh.receiveShadow = true; mesh.matrixAutoUpdate = false; mesh.updateMatrix(); mesh.add(this.under(ox, oz)); this.group.add(mesh); return c.mesh = mesh
+    const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.BufferAttribute(pos, 3)); const n8 = new THREE.InterleavedBuffer(nor, 8); g.setAttribute('normal', new THREE.InterleavedBufferAttribute(n8, 3, 0, true)); g.setAttribute('aMat', new THREE.InterleavedBufferAttribute(n8, 2, 4)); g.setIndex(new THREE.BufferAttribute(I, 1)); g.computeBoundingSphere()
+    const mesh = new THREE.Mesh(g, this.mat ??= this.material(ctx)); mesh.position.set(ox, 0, oz); mesh.receiveShadow = true; mesh.matrixAutoUpdate = false; mesh.updateMatrix(); mesh.add(this.under(ox, oz)); this.dress?.(mesh); release(g); send(ctx.renderer, g); if (this.dress) c.buf = new ArrayBuffer(0) /* built once and for all */; this.group.add(mesh); return c.mesh = mesh
   }
+  /** last changes to a new mesh, before it goes to the graphics card and its arrays are freed (the sea lowers its bed here) */ dress?: (m: THREE.Mesh) => void
   /** dark floor of light shafts and gaps, one coarse grid under each chunk */
   private under(ox: number, oz: number) {
-    const n = this.CH / this.T.cell, g = new THREE.PlaneGeometry(this.CH, this.CH, n, n).rotateX(-Math.PI / 2), p = g.attributes.position; for (let k = 0; k < p.count; k++) { const h = this.terrain(ox + p.getX(k), oz + p.getZ(k)); p.setY(k, h < 1 ? -6 : h - .35) }
+    const n = this.CH / this.T.cell, g = new THREE.PlaneGeometry(this.CH, this.CH, n, n).rotateX(-Math.PI / 2), p = g.attributes.position; g.deleteAttribute('normal'); g.deleteAttribute('uv'); g.setIndex(this.uIx ??= g.index!)
+    for (let k = 0; k < p.count; k++) { const h = this.terrain(ox + p.getX(k), oz + p.getZ(k)); p.setY(k, h < 1 ? -6 : h - .35) }
     const m = new THREE.Mesh(g, this.uMat ??= new THREE.MeshBasicMaterial({ color: 0x1c1815, fog: false })); m.position.y = 0; return m
   }
-  private uMat?: THREE.Material
+  private uMat?: THREE.Material; private uIx?: THREE.BufferAttribute
   private material(ctx: Ctx) {
     const { albedo, normal } = makeGroundTextures(ctx.renderer, ctx.quality === 'low' ? 512 : 1024), m = new THREE.MeshStandardMaterial({ roughness: .9, metalness: 0 })
     m.defines = { ...(m.defines ?? {}), MP_GROUND: 'vMpW.y' }

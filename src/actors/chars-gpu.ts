@@ -5,23 +5,27 @@ import * as THREE from 'three'
 import { NB, PARENT, type CharData } from './chars-skel'
 import { MASK_GLSL, SKIN_LIGHT, SKIN_TONE } from './chars-skin'
 import { LT } from './chars-look'
+import { forgetData } from './pictures'
 export const EXTRA = 4 // right hand, left hand, trolley, bag hanging from the left hand
 export const RB = NB + EXTRA, IT = 6, MAX_OVER = 24, ROWS = 2048
 const REST_W = NB
+const half = (a: Float32Array, w: number, h: number) => { const n = new Uint16Array(a.length); for (let i = 0; i < n.length; i++) n[i] = THREE.DataUtils.toHalfFloat(a[i]); const t = new THREE.DataTexture(n, w, h, THREE.RGBAFormat, THREE.HalfFloatType); t.minFilter = t.magFilter = THREE.NearestFilter; t.generateMipmaps = false; t.needsUpdate = true; return t }
 export class BonePass {
   inst: Float32Array; over: Float32Array; /** static looks, LT texels per pedestrian (chars-look.ts) */ look: Float32Array; tLook: THREE.DataTexture; tInst: THREE.DataTexture; tOver: THREE.DataTexture; target: THREE.WebGLRenderTarget
   private scene = new THREE.Scene(); private cam = new THREE.Camera(); private mat: THREE.RawShaderMaterial; overDirty = false
-  constructor(d: CharData, public max: number) {
+  constructor(d: CharData, public max: number, lite = false) {
     const F = THREE.FloatType, tex = (a: Float32Array, w: number, h: number) => { const t = new THREE.DataTexture(a as any, w, h, THREE.RGBAFormat, F); t.minFilter = t.magFilter = THREE.NearestFilter; t.generateMipmaps = false; t.needsUpdate = true; return t }
     const cols = Math.ceil(d.rows / ROWS), aw = (NB + 1) * cols, A = new Float32Array(aw * ROWS * 4)
     for (let r = 0; r < d.rows; r++) A.set(d.anim.subarray(r * (NB + 1) * 4, (r + 1) * (NB + 1) * 4), ((r % ROWS) * aw + Math.floor(r / ROWS) * (NB + 1)) * 4)
     // hips are stored relative to the hip height of the skeleton they come from
     for (const c of d.clips) for (const s of ['m', 'f'] as const) if (c[s].src === s) for (let r = c[s].row; r < c[s].row + c[s].rows; r++) { const o = ((r % ROWS) * aw + Math.floor(r / ROWS) * (NB + 1) + NB) * 4; for (let k = 0; k < 3; k++) A[o + k] /= d.rest[s].hip }
+    // phones: 16 bit floats, precise to a millimetre at the fingertips, and half the memory. The array is not kept once the graphics card has it
+    const anim = forgetData(lite ? half(A, aw, ROWS) : tex(A, aw, ROWS))
     const R = new Float32Array(REST_W * 6 * 4)
     ;(['m', 'f'] as const).forEach((s, i) => { const r = d.rest[s]; if (r) for (let b = 0; b < NB; b++) { r.off[b].toArray(R, (i * 3 * REST_W + b) * 4); R[(i * 3 * REST_W + b) * 4 + 3] = b ? 0 : r.hip; r.q[b].toArray(R, ((i * 3 + 1) * REST_W + b) * 4); r.p[b].toArray(R, ((i * 3 + 2) * REST_W + b) * 4) } })
     this.inst = new Float32Array(max * IT * 4); this.tInst = tex(this.inst, IT, max); this.look = new Float32Array(max * LT * 4); this.tLook = tex(this.look, LT, max); this.over = new Float32Array((NB + 1) * MAX_OVER * 4); this.tOver = tex(this.over, NB + 1, MAX_OVER)
     this.target = new THREE.WebGLRenderTarget(RB * 3, max, { type: F, format: THREE.RGBAFormat, minFilter: THREE.NearestFilter, magFilter: THREE.NearestFilter, depthBuffer: false, generateMipmaps: false })
-    this.mat = new THREE.RawShaderMaterial({ glslVersion: THREE.GLSL3, depthTest: false, depthWrite: false, uniforms: { tAnim: { value: tex(A, aw, ROWS) }, tRest: { value: tex(R, REST_W, 6) }, tInst: { value: this.tInst }, tOver: { value: this.tOver } },
+    this.mat = new THREE.RawShaderMaterial({ glslVersion: THREE.GLSL3, depthTest: false, depthWrite: false, uniforms: { tAnim: { value: anim }, tRest: { value: tex(R, REST_W, 6) }, tInst: { value: this.tInst }, tOver: { value: this.tOver } },
       vertexShader: 'in vec3 position; void main(){ gl_Position = vec4(position.xy, 0., 1.); }',
       fragmentShader: /* glsl */`precision highp float; precision highp int; precision highp sampler2D;
 uniform sampler2D tAnim, tRest, tInst, tOver; out vec4 o;
@@ -99,7 +103,7 @@ mat4 pedRoot(){ vec4 o = texelFetch(tPed, ivec2(5, pedRow), 0); float s = texelF
 `
 const ROOT = '#include <batching_vertex>', ROOT2 = 'pedSetup(position, normal); mat4 batchingMatrix = pedRoot();'
 const FRAG_PARS = /* glsl */`uniform sampler2DArray tAtlas; varying vec2 vPUv; varying float vLayer;
-vec4 pedTexel(){ vec4 c = texture(tAtlas, vec3(vPUv, floor(vLayer + .5))); vec2 d = fwidth(vPUv) * 1024.; c.a *= 1. + .35 * max(0., log2(max(d.x, d.y))); return c; }
+vec4 pedTexel(){ vec4 c = texture(tAtlas, vec3(vPUv, floor(vLayer + .5))); vec2 d = fwidth(vPUv) * float(textureSize(tAtlas, 0).x); c.a *= 1. + .35 * max(0., log2(max(d.x, d.y))); return c; }
 `
 /** clothes patterns, drawn in metres on the bind pose: returns 0 = first colour .. 1 = second colour */
 const PATTERN_GLSL = /* glsl */`

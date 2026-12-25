@@ -1,0 +1,5 @@
+# Read by Cloudflare Pages only: any page may load these files, no search engine should list this copy
+/*
+  Access-Control-Allow-Origin: *
+  X-Robots-Tag: noindex
+  X-Content-Type-Options: nosniff

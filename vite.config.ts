@@ -1,8 +1,13 @@
 import { defineConfig } from 'vite'
-import { readdirSync } from 'node:fs'
+// @ts-ignore plain JavaScript
+import { filesName, pack } from './tools/pack.mjs'
 import { resolve } from 'node:path'
 // HMR is off on purpose: a reload of the whole city in the middle of a ride is worse than a manual one.
+// The heavy files come from this fast copy (Cloudflare Pages). When it does not answer, public/sw.js takes the ones next to the game. Another host: CDN=https://example.org/ npm run build. No fast copy: CDN= npm run build
+const CDN = process.env.CDN ?? 'https://malparit-bcn.pages.dev/'
 export default defineConfig({
+  plugins: [{ name: 'pack-city', apply: 'build', closeBundle() { pack(__dirname) } }],
+  define: { __CDN__: JSON.stringify(CDN), __FILES__: JSON.stringify(filesName(__dirname)) },
   base: './',
   server: { port: 5199, strictPort: true, hmr: false, watch: { ignored: ['**/raw/**', '**/.venv/**', '**/shots/**', '**/pipeline/**'] } },
   worker: { format: 'es' },

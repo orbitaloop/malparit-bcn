@@ -1,0 +1,10 @@
+/** Full screen: a button where the browser can, a sentence on an iPhone, nothing dead. --arg no=1 pretends the browser cannot. Use with --url http://localhost:5199/ */
+export default async T => {
+  if (T.args.no) { await T.page.evaluateOnNewDocument(() => { for (const k of ['fullscreenEnabled', 'webkitFullscreenEnabled']) Object.defineProperty(document, k, { get: () => false }) }); await T.page.reload({ waitUntil: 'domcontentloaded' }); await T.page.waitForFunction('window.__ready===true', { timeout: 60000, polling: 200 }); await T.wait(700) }
+  const b = await T.at('.title-s .wide'); T.check(T.args.no ? 'no button on the title' : 'button on the title', !!b === !T.args.no)
+  if (b) { await T.tap(b.x, b.y); await T.wait(900); T.check('full screen', await T.ev(() => !!document.fullscreenElement)); T.check('the button leaves', !(await T.at('.title-s .wide'))) }
+  await T.ev(() => game.ui.screens.open('settings')); await T.wait(300); const line = await T.ev(() => { const e = [...document.querySelectorAll('.settings-s .set')][2]; return e.textContent }); T.say('settings say:', line); await T.shot(T.args.no ? 'settings-no' : 'settings')
+  if (b) { await T.press('.settings-s [data-k=full]'); await T.wait(700); T.check('and back', await T.ev(() => !document.fullscreenElement)) }
+  const m = await T.ev(async () => { const l = document.querySelector('link[rel=manifest]').href, j = await (await fetch(l)).json(); const o = []; for (const i of j.icons) { const im = new Image(); im.src = new URL(i.src, l).href; await im.decode(); o.push(`${i.sizes} ${im.naturalWidth}x${im.naturalHeight}`) } return { name: j.name, display: j.display, orientation: j.orientation, icons: o } }); T.say('manifest', m)
+  const { errors } = await T.cdp.send('Page.getAppManifest'); T.check('manifest read by the browser', !errors.length, errors); const ins = await T.cdp.send('Page.getInstallabilityErrors').catch(e => ({ installabilityErrors: [String(e)] })); T.say('installable:', ins.installabilityErrors)
+}

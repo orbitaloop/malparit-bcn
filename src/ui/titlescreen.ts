@@ -3,6 +3,7 @@ import type { Action } from '../core/input'
 import { INSULTS } from '../game/insults'
 import { BIKE_KINDS, BIKE_SPECS, type BikeKind } from '../vehicles/bikes'
 import { cls, h, icon, kick, text } from './dom'
+import { canFull, installed, isFull, onFull, toggleFull } from './fullscreen'
 import { euro, num, t, tr } from './i18n'
 import { PAINTS } from './paints'
 import type { Deps, Screen } from './screens'
@@ -11,11 +12,11 @@ export const mural = () => h('div.mural', null, [...'MALPARIT!'].map((c, k) => {
 const hex = (c: number) => '#' + c.toString(16).padStart(6, '0'), pic = (k: string, p: string) => `${import.meta.env.BASE_URL}assets/ui/bike-${k}-${p}.webp`
 export class Title implements Screen {
   readonly el = h('div'); readonly veil = 'clear'; private kind: BikeKind = 'patinet'; private pv = 'original'; private e: Record<string, HTMLElement> = {}
-  constructor(private d: Deps) { const v = d.save.data.vehicle as BikeKind; if (BIKE_KINDS.includes(v)) this.kind = v; for (const k of BIKE_KINDS) { const i = new Image(); i.src = pic(k, d.save.data.paint[k] ?? 'original') } }
+  constructor(private d: Deps) { const v = d.save.data.vehicle as BikeKind; if (BIKE_KINDS.includes(v)) this.kind = v; for (const k of BIKE_KINDS) { const i = new Image(); i.src = pic(k, d.save.data.paint[k] ?? 'original') } onFull(() => cls(this.el, 'full', isFull())) }
   enter() {
     const E = this.e, u = this.d.ui!, D = this.d, touch = D.game.input.device === 'touch' || matchMedia('(pointer:coarse)').matches; const el = (k: string, n: HTMLElement) => E[k] = n, item = (label: string, sub: string, f: () => void) => h('button.sign', { onclick: () => { u.sound('ok'); f() } }, h('b', null, label), sub ? h('span', null, sub) : null)
     this.pv = D.save.data.paint[this.kind] ?? 'original'
-    this.el.replaceChildren(h('div.floor'), h('div.kerb'), mural(), h('div.promise', null, t('promise')),
+    this.el.replaceChildren(h('div.floor'), h('div.kerb'), mural(), h('div.promise', null, t('promise')), D.hud.touch && canFull && !installed() ? h('button.wide', { onclick: () => { u.sound('ok'); void toggleFull() }, 'aria-label': t('full_on') }, icon('wide')) : '',
       h('div.signs', null, item(t('missions'), String(D.mis.defs.length), () => u.open('map', 'jobs')), item(t('album'), `${Object.keys(D.save.data.insults).length} / ${INSULTS.length}`, () => u.open('album')), item(t('settings'), '', () => u.open('settings')), item(t('controls'), '', () => u.open('controls')), item(t('credits'), '', () => u.open('credits'))),
       h('div.stand', null, h('button.arr.l', { onclick: () => this.turn(-1), 'aria-label': t('prev') }, h('div.tile.num.g-white', null, h('span.tx.ic', null, icon('arrow')))), el('pic', h('div.bike', null, el('img', h('img', { alt: '', draggable: 'false' })))), h('button.arr.r', { onclick: () => this.turn(1), 'aria-label': t('next') }, h('div.tile.num.g-white', null, h('span.tx.ic', null, icon('arrow'))))),
       h('div.card', null, el('n', h('div.c-n')), el('name', h('b.c-name')), el('desc', h('p')), el('stats', h('div.stats')), h('div.paints', null, el('sw', h('div.sw')), el('pl', h('div.p-l')))),

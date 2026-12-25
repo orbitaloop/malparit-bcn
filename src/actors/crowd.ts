@@ -8,6 +8,7 @@ import { BonePass, IT, MAX_OVER, SLOTS, patchDepth, patchLit, type PedUniforms }
 import { buildBags, buildGlasses, buildHats, headFit, shopper } from './chars-acc'
 import { LT, writeLook, type HeadFit, type Look, type LookOpts } from './chars-look'
 import { PROPS, buildProps, type PropKind } from './chars-props'
+import { bitmap, forget } from './pictures'
 import type { KnockOpts, MoveOpts, Ragdolls } from './ragdoll'
 export type { AvatarMeta, PropKind, LookOpts }
 export type OverlayMask = 'arms' | 'right' | 'left' | 'upper'
@@ -51,15 +52,15 @@ export class Crowd {
     const max = this.max = o.max ?? 220; this.avatars = list; const plain = list.map((_, i) => i).filter(i => !/police|chef|worker|delivery/.test(list[i].archetype ?? '')); this.pool = plain.length ? plain : list.map((_, i) => i); this.shadowFar = o.shadowFar ?? 70; if (o.far) this.lodDist[2] = o.far
     if (ctx.quality === 'low') this.lodDist = [7, 24, 90]; if (ctx.quality === 'medium') this.lodDist = [10, 32, 130]; if (ctx.quality === 'ultra') this.lodDist = [20, 60, 220]
     this.accK = (o.accessories ?? 1) * (ctx.quality === 'low' ? .5 : 1)
-    this.pass = new BonePass(data, max); const props = buildProps(data), parts: Record<string, CharMesh> = { ...buildHats(), ...buildGlasses(), shopper: shopper() }, bags = meshes.map((L, i) => /police|chef|waiter|worker|delivery/.test(list[i].archetype) ? {} : buildBags(list[i], L[0], data.rest[list[i].sex]) as Record<string, CharMesh>), all = [...meshes.flat(), ...Object.values(props), ...Object.values(parts), ...bags.flatMap(b => Object.values(b))]; this.fits = meshes.map((L, i) => headFit(list[i], L[0], data.rest[list[i].sex]))
+    this.pass = new BonePass(data, max, ctx.lite); const props = buildProps(data), parts: Record<string, CharMesh> = { ...buildHats(), ...buildGlasses(), shopper: shopper() }, bags = meshes.map((L, i) => /police|chef|waiter|worker|delivery/.test(list[i].archetype) ? {} : buildBags(list[i], L[0], data.rest[list[i].sex]) as Record<string, CharMesh>), all = [...meshes.flat(), ...Object.values(props), ...Object.values(parts), ...bags.flatMap(b => Object.values(b))]; this.fits = meshes.map((L, i) => headFit(list[i], L[0], data.rest[list[i].sex]))
     this.vars = data.clips.map(c => { const v = VARIANTS[c.name]?.filter(x => data.clip[x[0]] !== undefined); if (!v) return null; const t = v.reduce((q, x) => q + x[1], 0); return v.map(x => ({ i: data.clip[x[0]], w: x[1] / t })) }); this.hides = data.clips.map(c => hidden(c.name))
-    const N = list.length + 1, img = (w: number, srgb: boolean) => { const t = new THREE.DataArrayTexture(null as any, w, w, N); t.format = THREE.RGBAFormat; t.type = THREE.UnsignedByteType; t.colorSpace = srgb ? THREE.SRGBColorSpace : THREE.NoColorSpace; t.minFilter = THREE.LinearMipmapLinearFilter; t.magFilter = THREE.LinearFilter; t.anisotropy = 4; t.generateMipmaps = false; t.source.dataReady = false; t.needsUpdate = true; return t }
-    this.uni = { tBones: { value: this.pass.target.texture }, tPed: { value: this.pass.tInst }, tLook: { value: this.pass.tLook }, tAtlas: { value: img(1024, true) }, tNormal: { value: img(512, false) }, uPropLayer: { value: list.length } }
+    const N = list.length + 1, img = (w: number, srgb: boolean) => { const t = new THREE.DataArrayTexture(null as any, w, w, N); t.format = THREE.RGBAFormat; t.type = THREE.UnsignedByteType; t.colorSpace = srgb ? THREE.SRGBColorSpace : THREE.NoColorSpace; t.minFilter = THREE.LinearMipmapLinearFilter; t.magFilter = THREE.LinearFilter; t.anisotropy = 4; t.generateMipmaps = true; t.mipmapsAutoUpdate = false; t.source.dataReady = false; t.needsUpdate = true; return t }, k = ctx.lite ? 2 : 1
+    this.uni = { tBones: { value: this.pass.target.texture }, tPed: { value: this.pass.tInst }, tLook: { value: this.pass.tLook }, tAtlas: { value: img(1024 / k, true) }, tNormal: { value: img(512 / k, false) }, uPropLayer: { value: list.length } }
     this.material = new THREE.MeshStandardMaterial({ roughness: .74, metalness: 0, side: THREE.DoubleSide, shadowSide: THREE.DoubleSide }); patchLit(this.material, this.uni, max); ctx.lit(this.material)
     const m = this.mesh = new THREE.BatchedMesh(max * SLOTS, all.reduce((s, g) => s + g.position.length / 3, 0), all.reduce((s, g) => s + g.index.length, 0), this.material)
     const add = (g: CharMesh) => { const q = new THREE.BufferGeometry(); q.setAttribute('position', new THREE.BufferAttribute(g.position, 3)); q.setAttribute('normal', new THREE.BufferAttribute(g.normal, 3, true)); q.setAttribute('aUv', new THREE.BufferAttribute(g.uv, 2, true)); q.setAttribute('aBone', new THREE.BufferAttribute(g.bone, 4)); q.setAttribute('aWeight', new THREE.BufferAttribute(g.weight, 4, true)); q.setAttribute('aReg', new THREE.BufferAttribute(g.reg, 1)); q.setIndex(new THREE.BufferAttribute(g.index, 1)); const r = m.getGeometryRangeAt(m.addGeometry(q))!; return { start: r.start * m.geometry.index!.array.BYTES_PER_ELEMENT, count: r.count } }
     this.geo = meshes.map(L => L.map(add)); for (const k in props) this.props[k] = add(props[k]); for (const k in parts) this.parts[k] = add(parts[k]); this.bags = bags.map(b => Object.fromEntries(Object.entries(b).map(([k, g]) => [k, add(g)])))
-    const depth = new THREE.MeshDepthMaterial(); patchDepth(depth, this.uni, max); m.customDepthMaterial = depth
+    const depth = new THREE.MeshDepthMaterial(); patchDepth(depth, this.uni, max); m.customDepthMaterial = depth; forget(m.geometry)
     m.frustumCulled = false; m.castShadow = m.receiveShadow = true; m.boundingSphere = new THREE.Sphere(); m.name = 'crowd'
     m.onBeforeRender = (_r: any, _s: any, cam: any) => this.cull(cam, false); m.onBeforeShadow = (_r: any, _o: any, _c: any, sc: any) => this.cull(sc, true)
     for (let i = 0; i < max; i++) { this.free.push(max - 1 - i); this.peds.push({ on: false } as Ped) } for (let i = 0; i < MAX_OVER; i++) this.overFree.push(MAX_OVER - 1 - i)
@@ -74,12 +75,12 @@ export class Crowd {
   /** pushed aside, windmilling arms, no fall */ stumble(id: number, push: THREE.Vector3, o?: MoveOpts) { return this.dolls?.stumble(id, push, o) ?? false }
   /** jumps aside with raised arms */ dodge(id: number, dir: THREE.Vector3, o?: MoveOpts) { return this.dolls?.dodge(id, dir, o) ?? false }
   private async loadTextures() {
-    const r = this.ctx.renderer, bm = async (f: string) => { const x = await fetch(url(f)); if (!x.ok) return null; return createImageBitmap(await x.blob(), { premultiplyAlpha: 'none', colorSpaceConversion: 'none' }).catch(() => { console.warn('crowd: no texture', f); return null }) }
+    const r = this.ctx.renderer, dir = this.ctx.lite ? 'tex/small/' : 'tex/', pair = [this.uni.tAtlas.value, this.uni.tNormal.value] as THREE.DataArrayTexture[]; for (const t of pair) { r.initTexture(t); t.generateMipmaps = false } // the room for the small levels is reserved, they are computed once at the end
     const jobs = [...this.avatars.map((a, i) => [a.id, i] as const), ['props', this.avatars.length] as const], P = new THREE.Vector3()
-    const one = async ([id, layer]: readonly [string, number]) => { for (const [f, t] of [[`tex/${id}.webp`, this.uni.tAtlas.value], [`tex/${id}_n.webp`, this.uni.tNormal.value]] as [string, THREE.DataArrayTexture][]) { const b = await bm(f); if (!b) continue; const s = new THREE.Texture(b); s.flipY = false; s.generateMipmaps = false; s.colorSpace = t.colorSpace; t.flipY = false; r.copyTextureToTexture(s, t, null, P.set(0, 0, layer)); b.close() } }
-    for (let i = 0; i < jobs.length; i += 6) await Promise.all(jobs.slice(i, i + 6).map(one))
+    const one = async ([id, layer]: readonly [string, number]) => { for (const [k, t] of pair.entries()) { const b = await bitmap(url(dir + id + (k ? '_n.webp' : '.webp'))); if (!b) continue; const s = new THREE.Texture(b); s.flipY = false; s.generateMipmaps = false; s.colorSpace = t.colorSpace; t.flipY = false; r.copyTextureToTexture(s, t, null, P.set(0, 0, layer)); b.close() } }
+    await Promise.all(jobs.map(one))
     const gl = r.getContext() as WebGL2RenderingContext // one mipmap pass for all layers
-    for (const t of [this.uni.tAtlas.value, this.uni.tNormal.value]) { r.initTexture(t); const h = (r.properties.get(t) as any).__webglTexture; r.state.bindTexture(gl.TEXTURE_2D_ARRAY, h); gl.generateMipmap(gl.TEXTURE_2D_ARRAY); r.state.unbindTexture() }
+    for (const t of pair) { const h = (r.properties.get(t) as any).__webglTexture; r.state.bindTexture(gl.TEXTURE_2D_ARRAY, h); gl.generateMipmap(gl.TEXTURE_2D_ARRAY); r.state.unbindTexture() }
   }
   // ---- population
   avatarIndex(a: string | number) { return typeof a === 'number' ? a : this.avatars.findIndex(v => v.id === a) }

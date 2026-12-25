@@ -4,13 +4,16 @@ import * as THREE from 'three'
 import type { Ctx } from '../core/ctx'
 import { CURB, type CityGround } from './ground'
 import { hash } from './furniture-inst'
+import { once } from './pictures'
 type Code = (x: number, z: number) => number
 export const enum MK { WHITE, YELLOW, BIKE, STRAIGHT, RIGHT, LEFT, BUS, THIRTY, YIELD, BLUE, GREEN, TACTILE }
 export interface Separator { x: number; z: number; yaw: number; style: number }
 /** height grid as a texture + the same triangle rule as CityGround.terrain */
+let ter: { g: CityGround; r: { tex: THREE.DataTexture; box: THREE.Vector4 } } | undefined
 export function terrainTexture(g: CityGround) {
+  if (ter?.g === g) return ter.r
   const T = (g as any).T, H = (g as any).H as Uint16Array, d = new Float32Array(T.nx * T.ny); for (let k = 0; k < d.length; k++) d[k] = (H[k] - T.zero) / T.scale
-  const t = new THREE.DataTexture(d, T.nx, T.ny, THREE.RedFormat, THREE.FloatType); t.needsUpdate = true; return { tex: t, box: new THREE.Vector4(T.x0, T.y0, T.cell, T.nx) }
+  const t = once(new THREE.DataTexture(d, T.nx, T.ny, THREE.RedFormat, THREE.FloatType)); t.needsUpdate = true; ter = { g, r: { tex: t, box: new THREE.Vector4(T.x0, T.y0, T.cell, T.nx) } }; return ter.r
 }
 export const TERRAIN_GLSL = /* glsl */`uniform highp sampler2D uTer; uniform vec4 uTerB;
 float terr(vec2 p){ vec2 q = (vec2(p.x,-p.y)-uTerB.xy)/uTerB.z; ivec2 S = textureSize(uTer,0); ivec2 i = clamp(ivec2(floor(q)),ivec2(0),S-2); vec2 f = q-vec2(i); float a = texelFetch(uTer,i,0).r, b = texelFetch(uTer,i+ivec2(1,0),0).r, c = texelFetch(uTer,i+ivec2(0,1),0).r, d = texelFetch(uTer,i+ivec2(1,1),0).r; return f.x>=f.y ? a+(b-a)*f.x+(d-b)*f.y : a+(d-c)*f.x+(c-a)*f.y; }`
@@ -41,7 +44,7 @@ export class Marks {
     // blue and green parking zones: line on the traffic side and ticks between the places
     if (pk) for (const k of pk) { const [x, z, yaw, kind] = this.pk[k]; if (kind === 2) continue; const dx = Math.sin(yaw), dz = Math.cos(yaw), nx = dz, nz = -dx; if (code(x, z) !== 1) continue; let side = 0; for (let d = 1; d < 2.4 && !side; d += .3) { const A = code(x + nx * d, z + nz * d) !== 1, B = code(x - nx * d, z - nz * d) !== 1; if (A !== B) side = A ? -1 : 1 } if (!side) continue
       const h = hash(Math.floor(x / 130) * 57 + Math.floor(z / 130)), t = h < .42 ? MK.BLUE : h < .86 ? MK.GREEN : MK.WHITE, a = Math.atan2(dz, dx), L = kind === 1 ? 6.4 : 5.35; put(x + nx * side * 1.12, z + nz * side * 1.12, a, L, .11, t, 0); for (const e of [-1, 1]) put(x + dx * e * L / 2 + nx * side * .15, z + dz * e * L / 2 + nz * side * .15, a + Math.PI / 2, 1.9, .10, t, 0) } yield
-    const N = out.length / 5; if (!N) return; const g = new THREE.InstancedBufferGeometry(); g.index = this.base.index; g.setAttribute('position', this.base.attributes.position); g.setAttribute('normal', this.base.attributes.normal); const b = new THREE.InstancedInterleavedBuffer(new Float32Array(out), 5, 1); g.setAttribute('iM', new THREE.InterleavedBufferAttribute(b, 4, 0)); g.setAttribute('iL', new THREE.InterleavedBufferAttribute(b, 1, 4)); g.instanceCount = N
+    const N = out.length / 5; if (!N) return; const g = new THREE.InstancedBufferGeometry(); g.index = this.base.index; g.setAttribute('position', this.base.attributes.position); g.setAttribute('normal', this.base.attributes.normal); const b = new THREE.InstancedInterleavedBuffer(new Float32Array(out), 5, 1).onUpload(function (this: any) { this.array = null }) as THREE.InstancedInterleavedBuffer; g.setAttribute('iM', new THREE.InterleavedBufferAttribute(b, 4, 0)); g.setAttribute('iL', new THREE.InterleavedBufferAttribute(b, 1, 4)); g.instanceCount = N
     const [i, j] = key.split(',').map(Number), cx = (i + .5) * 250, cz = -(j + .5) * 250; g.boundingSphere = new THREE.Sphere(new THREE.Vector3(cx, ground.terrain(cx, cz), cz), 190); const m = new THREE.Mesh(g, this.mat); m.matrixAutoUpdate = false; m.receiveShadow = true; m.renderOrder = -20; this.group.add(m); this.live.set(key, m)
   }
   drop(key: string) { const m = this.live.get(key); if (m) { m.geometry.dispose(); this.group.remove(m); this.live.delete(key) } }
@@ -80,5 +83,5 @@ function symbols() {
   cell(3, () => { g.fillRect(162, 110, 28, 142); line(26, [[176, 122], [176, 96], [136, 76], [96, 76]]); head(74, 76, -Math.PI / 2) })
   const txt = (t: string, sx: number, sy: number, px: number) => { g.translate(128, 128); g.scale(sx, sy); g.font = `bold ${px}px Arial, Helvetica, sans-serif`; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText(t, 0, 8) }
   cell(4, () => txt('BUS', 1, 2.0, 112)); cell(5, () => txt('30', 1.15, 1.35, 176)); cell(6, () => { poly([[128, 250], [20, 10], [236, 10]]) })
-  const t = new THREE.CanvasTexture(c); t.minFilter = THREE.LinearMipmapLinearFilter; t.generateMipmaps = true; t.colorSpace = THREE.NoColorSpace; return t
+  const t = once(new THREE.CanvasTexture(c)); t.minFilter = THREE.LinearMipmapLinearFilter; t.generateMipmaps = true; t.colorSpace = THREE.NoColorSpace; return t
 }

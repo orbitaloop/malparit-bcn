@@ -5,7 +5,7 @@ import { FullScreenQuad } from 'three/addons/postprocessing/Pass.js'
 import type { Ctx } from '../core/ctx'
 import type { CityGround } from './ground'
 import { TERRAIN_GLSL, terrainTexture } from './marks'
-import { pixels } from './trees'
+import { once, readRows } from './pictures'
 import { hash32, rng } from '../core/rng'
 import { InstSet, surfaceSampler, type ViewCull } from './furniture-inst'
 import { FLAY, floatTime, furnitureMaterial, packTint } from './furniture-material'
@@ -31,11 +31,11 @@ vec2 breaker(vec2 p, float q){ float n = sin(p.x*.021+p.y*.034)*.5+sin(p.x*-.047
 void coast(vec2 p, vec3 sh, out float tr, out float q, out float bot, out float bch){ bch = 1.-smoothstep(40.,90.,sh.y); tr = -1.6; if(sh.x<8.&&sh.y<8.){ tr = terr(p); tr = mix(tr, min(tr,-.35-.16*max(0.,sh.x)), smoothstep(-2.5,.5,sh.x)); } float out_ = smoothstep(-6.,1.,sh.x); q = mix(max(0.,-tr)*9., 7.+max(sh.x,sh.y), out_); bot = mix(-tr, 1.3+min(max(sh.x,sh.y)*.045,7.)+(1.-bch)*4., smoothstep(-1.,6.,sh.x)); }
 float runup(vec2 p){ return .10*sin(uT*.83+sin(p.x*.05+p.y*.03)*1.6)+.05*sin(uT*.51+p.x*.021-p.y*.04)+.03; }`
 export class Sea {
-  readonly group = new THREE.Group(); readonly shore: { meta: ShoreMeta; d: Uint8Array }; private u: Record<string, { value: any }>; private mesh!: THREE.Mesh; private chunks!: Map<string, { mesh?: THREE.Mesh }>; private seen = new WeakSet<THREE.Mesh>(); private n = 0; private haze!: THREE.Mesh
+  readonly group = new THREE.Group(); readonly shore: { meta: ShoreMeta; d: Uint8Array }; private u: Record<string, { value: any }>; private mesh!: THREE.Mesh; private haze!: THREE.Mesh
   private constructor(meta: ShoreMeta, d: Uint8Array) { this.shore = { meta, d }; this.group.name = 'sea'; this.u = { uT: { value: 0 } } }
   /** first step, before anything reads the terrain: shore maps, and a sea floor for the terrain model */
   static async shore(ctx: Ctx, ground: CityGround, data: string) {
-    const [m, p] = await Promise.all([fetch(data + 'horizon_shore.json').then(r => r.json()) as Promise<ShoreMeta>, pixels(data + 'horizon_shore.webp')]), N = m.w * m.h, d = new Uint8Array(N * 4); for (let i = 0; i < N; i++) { d[i * 4] = p.data[i * 4]; d[i * 4 + 1] = p.data[(i + N) * 4]; d[i * 4 + 2] = p.data[(i + 2 * N) * 4]; d[i * 4 + 3] = 255 }
+    const m = await fetch(data + 'horizon_shore.json').then(r => r.json()) as ShoreMeta, N = m.w * m.h, d = new Uint8Array(N * 4).fill(255) /* three grey pictures one above the other -> r, g, b */; await readRows(data + 'horizon_shore.webp', (at, p) => { for (let i = 0; i < p.length; i += 4) { const k = at + i / 4, c = Math.floor(k / N); if (c < 3) d[(k - c * N) * 4 + c] = p[i] } })
     const s = new Sea(m, d); s.floor(ctx, ground); return s
   }
   /** The terrain model has no sea floor: its nodes climb to 8 m out at sea and pull the edge of the beaches up. Nodes in open water go down to -3.2 m, nodes next to a beach
@@ -73,7 +73,7 @@ export class Sea {
     this.mesh.geometry.setDrawRange(i * 176 * 6, Infinity)
   }
   private build(ctx: Ctx, ground: CityGround, horizon?: Horizon) {
-    const { meta: m, d } = this.shore, sh = new THREE.DataTexture(d, m.w, m.h, THREE.RGBAFormat); sh.minFilter = sh.magFilter = THREE.LinearFilter; sh.needsUpdate = true; const T = terrainTexture(ground); this.chunks = (ground as any).chunks
+    const { meta: m, d } = this.shore, sh = new THREE.DataTexture(d, m.w, m.h, THREE.RGBAFormat); sh.minFilter = sh.magFilter = THREE.LinearFilter; sh.needsUpdate = true; const T = terrainTexture(ground); for (const c of ground.chunks.values()) if (c.mesh) this.seabed(c.mesh); ground.dress = m => this.seabed(m)
     Object.assign(this.u, { uSh: { value: sh }, uShB: { value: new THREE.Vector4(m.x0, -(m.y0 + m.h * m.px), 1 / (m.w * m.px), 1 / (m.h * m.px)) }, uTer: { value: T.tex }, uTerB: { value: T.box }, uRip: { value: ripples(ctx.renderer) }, uRel: { value: horizon?.relief ?? null }, uFr: { value: horizon?.frame ?? new THREE.Vector4(0, 0, 0, 0) } })
     // polar sheet: 6 % steps, dense under the rider, 13 km wide
     const A = 176, rs = [0]; for (let r = .7; r < 13400; r = Math.max(r + .45, r * 1.062)) rs.push(r); rs.push(13600); this.rings = rs; this.reach(); const pos = new Float32Array(rs.length * A * 3), ix: number[] = []; rs.forEach((r, i) => { for (let a = 0; a < A; a++) { const t = (a + (i & 1) * .5) / A * Math.PI * 2; pos.set([Math.sin(t) * r, 0, Math.cos(t) * r], (i * A + a) * 3) } if (i) for (let a = 0; a < A; a++) { const b = (a + 1) % A, p = (i - 1) * A, q = i * A; (i & 1) ? ix.push(p + a, q + a, p + b, p + b, q + a, q + b) : ix.push(p + a, q + a, q + b, p + a, q + b, p + b) } })
@@ -153,10 +153,10 @@ export class Sea {
     mk(G.sailer, 26, 2.2, [2500, 5600], [-1700, 3000], [.85, 1.35], () => r.chance(.5) ? r.range(-.5, .4) : r.range(2.5, 3.4)); mk(G.ship, 4, 4.5, [6200, 9200], [-2500, 6500], [.8, 1.15], () => r.chance(.5) ? .45 : 3.6)
   }
   private sail(dt: number, cull: ViewCull) { for (const f of this.ships) { f.set.begin(); const A = f.a, [x0, x1, z0, z1] = f.box; for (let o = 0; o < A.length; o += 8) { A[o] += Math.sin(A[o + 3]) * f.v * dt; A[o + 2] += Math.cos(A[o + 3]) * f.v * dt; if (A[o] < x0 || A[o] > x1) A[o + 3] = -A[o + 3]; if (A[o + 2] < z0 || A[o + 2] > z1) A[o + 3] = Math.PI - A[o + 3]; if (cull.view(A[o], 8, A[o + 2], 160)) f.set.main.push(A, o) } f.set.end() } }
-  update(ctx: Ctx, dt: number, cull: ViewCull) { floatTime.value = ctx.t; this.trim(ctx.camera.position.x, ctx.camera.position.z); this.sail(Math.min(dt, .1), cull); this.u.uT.value = ctx.t; if (this.n++ % 6 === 0) for (const c of this.chunks.values()) if (c.mesh && !this.seen.has(c.mesh)) { this.seen.add(c.mesh); this.seabed(c.mesh) } }
+  update(ctx: Ctx, dt: number, cull: ViewCull) { floatTime.value = ctx.t; this.trim(ctx.camera.position.x, ctx.camera.position.z); this.sail(Math.min(dt, .1), cull); this.u.uT.value = ctx.t }
   /** the terrain model has no sea floor (it climbs to 8 m out at sea): the flat water polygons and the dark floor of a new ground chunk go below the waves */
   private seabed(m: THREE.Mesh) {
-    const o = this.at(0, 0), p = m.geometry.attributes.position as THREE.BufferAttribute, k = m.geometry.attributes.aMat, X = m.position.x, Z = m.position.z; let a = false; for (let i = 0; i < p.count; i++) if (k.getX(i) === 12 && p.getY(i) > -3 && this.at(X + p.getX(i), Z + p.getZ(i), o).edge > -6) { p.setY(i, -3); a = true } if (a) { p.needsUpdate = true; m.geometry.computeBoundingSphere() }
+    const o = this.at(0, 0), p = m.geometry.attributes.position as THREE.BufferAttribute, k = m.geometry.attributes.aMat; if (!p.array) return; const X = m.position.x, Z = m.position.z; let a = false; for (let i = 0; i < p.count; i++) if (k.getX(i) === 12 && p.getY(i) > -3 && this.at(X + p.getX(i), Z + p.getZ(i), o).edge > -6) { p.setY(i, -3); a = true } if (a) { p.needsUpdate = true; m.geometry.computeBoundingSphere() }
     for (const c of m.children as THREE.Mesh[]) { const q = c.geometry?.attributes.position as THREE.BufferAttribute; if (!q) continue; let b = false; for (let i = 0; i < q.count; i++) if (this.at(X + q.getX(i), Z + q.getZ(i), o).edge > -29 && q.getY(i) > -6) { q.setY(i, -6); b = true } if (b) { q.needsUpdate = true; c.geometry.computeBoundingSphere() } }
   }
 }

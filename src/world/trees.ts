@@ -1,15 +1,20 @@
 /** All the trees of Barcelona (official inventory): cards near, lighter cards at mid distance, baked multi-view impostors far away. */
 import * as THREE from 'three'
 import { FullScreenQuad } from 'three/addons/postprocessing/Pass.js'
-import type { Ctx, Quality } from '../core/ctx'
+import { LITE, type Ctx, type Quality } from '../core/ctx'
 import type { CityGround } from './ground'
+import { decode, inTurn, layerTexture } from './pictures'
 import { buildModels, type TreeModel } from './trees-build'
 import { hash, InstSet, type Layout, type ViewCull } from './furniture-inst'
 
 const LAY: Layout = [['iA', 4], ['iB', 4], ['iC', 4]], ST = 12           // x y z yaw | sxz sy seed variant | leanX leanZ height lod (0 cards, 1 light cards, 2 impostor, animated)
 const VARIANTS = [[0, 1, 2], [3, 4], [5], [6], [7], [8], [9], [10], [11]]
 const HEIGHT = [[7.6, 11.6, 14, 18], [5.2, 7.8, 10, 14], [5.5, 9, 11, 14], [7, 12, 15, 19], [6, 9.5, 12, 15], [6, 10, 13, 16], [5, 8, 10, 12], [6, 10, 12.5, 15], [3, 3.8, 4.3, 5]]
-const AZ = 8, EL = [0, 25, 50, 80].map(a => a * Math.PI / 180), FR = 128, NV = 12
+const AZ = 8, EL = [0, 25, 50, 80].map(a => a * Math.PI / 180), NV = 12
+/** pixels per picture of a far tree (colour, normals) and side of a card picture */
+const FR = LITE ? [96, 48] : [128, 128], CARD = LITE ? 256 : 512
+/** fine leaves get thinner in the smaller versions of a picture: this gives the alpha back. m = version, counted from 512 pixels */
+const mipOf = (uv: string) => `vec2 s = ${uv}*512.; vec2 dx = dFdx(s), dy = dFdy(s); float m = max(${LITE ? '1.' : '0.'},.5*log2(max(dot(dx,dx),dot(dy,dy))));`
 const DIST: Record<Quality, [number, number, number]> = { low: [15, 48, 900], medium: [24, 72, 1600], high: [33, 98, 3000], ultra: [50, 150, 4500] }
 
 const COMMON = /* glsl */`
@@ -17,7 +22,7 @@ uniform sampler2DArray uTA, uTN; uniform float uTW; uniform vec3 uEye;
 vec3 leafCol(vec3 c){ float l = dot(c,vec3(.3,.6,.1)); return mix(vec3(l),c,.88)*1.08+vec3(.004,.005,.003); }
 vec3 leafTr(vec3 c){ return c*c*vec3(4.6,4.4,1.8)+c*vec3(1.15,1.20,.24); }
 float ign(vec2 p){ return fract(52.9829189*fract(dot(p,vec2(.06711056,.00583715)))); }
-vec4 leafTex(vec3 c){ vec4 a = texture(uTA,c); vec2 s = c.xy*512.; vec2 dx = dFdx(s), dy = dFdy(s); float m = max(0.,.5*log2(max(dot(dx,dx),dot(dy,dy)))); a.a *= 1.+m*.22; return a; }`
+vec4 leafTex(vec3 c){ vec4 a = texture(uTA,c); ${mipOf('c.xy')} a.a *= 1.+m*.22; return a; }`
 const VERT = /* glsl */`
 attribute vec3 aUv; attribute vec4 aData, iA, iB, iC; uniform float uTW; uniform vec3 uEye; uniform vec2 uWind;
 vec3 treeWorld(vec3 p){ float c = cos(iA.w), s = sin(iA.w); vec3 q = p*iB.xyx; q.xz = vec2(c*q.x+s*q.z, c*q.z-s*q.x); float w = aUv.z; q.xz += iC.xy*w*(1.6-.6*w);
@@ -60,13 +65,20 @@ export class Trees {
     this.farMesh(); this.ready = true
   }
   static async load(ctx: Ctx, ground: CityGround, cull: ViewCull, data: string, assets: string) {
-    const [bin, a, n, al] = await Promise.all([fetch(data + 'trees.bin').then(r => r.arrayBuffer()), ...['albedo', 'normal', 'alpha'].map(f => pixels(assets + 'nature/' + f + '.webp'))])
-    const L = a.height / 512, A = new Uint8Array(a.data.length), B = new Uint8Array(a.data.length)
-    for (let i = 0; i < A.length; i += 4) { A[i] = a.data[i]; A[i + 1] = a.data[i + 1]; A[i + 2] = a.data[i + 2]; A[i + 3] = al.data[i]; B[i] = n.data[i]; B[i + 1] = n.data[i + 1]; B[i + 2] = n.data[i + 2]; B[i + 3] = 255 }
-    // image rows go downwards, card v goes upwards
-    const flip = (s: Uint8Array) => { const o = new Uint8Array(s.length), w = 512 * 4; for (let l = 0; l < L; l++) for (let y = 0; y < 512; y++) o.set(s.subarray((l * 512 + 511 - y) * w, (l * 512 + 512 - y) * w), (l * 512 + y) * w); return o }
-    const tex = (d: Uint8Array, srgb: boolean) => { const t = new THREE.DataArrayTexture(flip(d), 512, 512, L); t.format = THREE.RGBAFormat; t.colorSpace = srgb ? THREE.SRGBColorSpace : THREE.NoColorSpace; t.wrapS = t.wrapT = THREE.RepeatWrapping; t.minFilter = THREE.LinearMipmapLinearFilter; t.magFilter = THREE.LinearFilter; t.generateMipmaps = true; t.anisotropy = 4; t.needsUpdate = true; t.onUpdate = () => { (t as any).image.data = null }; return t }
-    return new Trees(ctx, ground, cull, bin, tex(A, true), tex(B, false))
+    const bin = await fetch(data + 'trees.bin').then(r => r.arrayBuffer()), base = assets + 'nature/', S = 512, g = new OffscreenCanvas(S, S).getContext('2d', { willReadFrequently: true })!, read = (b: ImageBitmap, l: number) => { g.clearRect(0, 0, S, S); g.drawImage(b, 0, -l * S); return g.getImageData(0, 0, S, S).data }
+    /** one layer after the other: colour + alpha of a second picture. Image rows go downwards, card v goes upwards */
+    const strip = (rgb: string, alpha: string | null, srgb: boolean) => inTurn(async () => {
+      const b = await decode(base + rgb), al = alpha ? await decode(base + alpha) : null, L = b.height / S, T = layerTexture(ctx.renderer, CARD, L, { srgb, anisotropy: 4 }), o = new Uint8Array(CARD * CARD * 4), k = S / CARD, w = S * 4
+      for (let l = 0; l < L; l++) {
+        const c = read(b, l), a = al && read(al, l)
+        for (let y = 0; y < CARD; y++) for (let x = 0; x < CARD; x++) { const q = (y * CARD + x) * 4, p = (S - 1 - y * k) * w + x * k * 4; if (k === 1) { o[q] = c[p]; o[q + 1] = c[p + 1]; o[q + 2] = c[p + 2]; o[q + 3] = a ? a[p] : 255; continue }
+          for (let j = 0; j < 3; j++) { const e = c[p + j], f = c[p + 4 + j], u = c[p - w + j], v = c[p - w + 4 + j]; o[q + j] = srgb ? Math.sqrt((e * e + f * f + u * u + v * v) / 4) + .5 : (e + f + u + v) / 4 + .5 } o[q + 3] = a ? (a[p] + a[p + 4] + a[p - w] + a[p - w + 4]) / 4 + .5 : 255 }
+        T.put(l, o)
+      }
+      b.close(); al?.close(); return T.done()
+    })
+    const [A, B] = [await strip('albedo.webp', 'alpha.webp', true), await strip('normal.webp', null, false)]
+    return new Trees(ctx, ground, cull, bin, A, B)
   }
   private cardMaterial(lod: number) {
     const m = new THREE.MeshStandardMaterial({ roughness: .62, side: THREE.DoubleSide }); m.alphaToCoverage = this.ctx.quality !== 'low'; const u = this.u
@@ -96,15 +108,17 @@ export class Trees {
   }
   /** 8 azimuths x 4 elevations per variant, premultiplied, one draw per variant */
   private bake(r: THREE.WebGLRenderer) {
-    const W = AZ * FR, Hh = EL.length * FR, tmp = new THREE.WebGLRenderTarget(W * 2, Hh * 2, { depthBuffer: true, minFilter: THREE.NearestFilter, magFilter: THREE.NearestFilter })
-    const mk = () => new THREE.WebGLArrayRenderTarget(W, Hh, NV, { depthBuffer: false, generateMipmaps: false, minFilter: THREE.LinearMipmapLinearFilter, magFilter: THREE.LinearFilter }), T = [mk(), mk()], keep = r.getRenderTarget(), col = r.getClearColor(new THREE.Color()), ca = r.getClearAlpha()
+    const T: THREE.WebGLArrayRenderTarget[] = [], keep = r.getRenderTarget(), col = r.getClearColor(new THREE.Color()), ca = r.getClearAlpha(), src = { value: null as THREE.Texture | null }
     const mode = { value: 0 }, dim = { value: new THREE.Vector2() }, m = new THREE.ShaderMaterial({ side: THREE.DoubleSide, uniforms: { ...this.u, uMode: mode, uD: dim }, vertexShader: `attribute vec3 aUv; attribute vec4 aData; uniform vec2 uD; varying vec3 vT, vN; varying vec2 vA, vC; void main(){ int f = gl_InstanceID; float az = float(f%${AZ})/${AZ}.*6.2831853, e = ${EL.map((a, i) => i ? `f/${AZ}==${i}?${a.toFixed(5)}:` : '').join('')}0.; vec3 D = vec3(sin(az)*cos(e),sin(e),cos(az)*cos(e)), X = vec3(cos(az),0.,-sin(az)), Y = cross(D,X); vec3 p = position-vec3(0.,uD.y*.5,0.); float hh = uD.y*.52*cos(e)+uD.x*sin(e); vec2 c = vec2(dot(p,X)/uD.x, dot(p,Y)/hh); vC = c; vT = vec3(aUv.xy,aData.x); vN = normal; vA = vec2(aData.w,aData.y>0.?1.:0.); vec2 q = (vec2(float(f%${AZ}),float(f/${AZ}))+c*.5+.5)/vec2(${AZ}.,${EL.length}.); gl_Position = vec4(q*2.-1., -dot(p,D)/40., 1.); }`,
-      fragmentShader: `uniform sampler2DArray uTA, uTN; uniform int uMode; varying vec3 vT, vN; varying vec2 vA, vC; void main(){ if(abs(vC.x)>1.||abs(vC.y)>1.) discard; float l = floor(vT.z+.5); vec4 a = texture(uTA,vec3(vT.xy,l)); vec2 s = vT.xy*512.; float mp = max(0.,.5*log2(max(dot(dFdx(s),dFdx(s)),dot(dFdy(s),dFdy(s))))); a.a *= 1.+mp*.25; bool lf = l<10.5||l>15.5; if(lf&&a.a<.45) discard; if(uMode==0) gl_FragColor = vec4(sqrt(a.rgb),1.); else { vec3 n = normalize(vN); float ao = clamp(vA.x,0.,1.); gl_FragColor = vec4(n.xy*.5+.5, n.z*.5+.5, lf ? .55+.45*ao : .45*ao); } }` })
-    const down = new FullScreenQuad(new THREE.ShaderMaterial({ uniforms: { t: { value: tmp.texture } }, depthTest: false, depthWrite: false, blending: THREE.NoBlending, vertexShader: 'void main(){ gl_Position = vec4(position.xy,0.,1.); }', fragmentShader: 'uniform sampler2D t; void main(){ ivec2 p = ivec2(gl_FragCoord.xy)*2; gl_FragColor = (texelFetch(t,p,0)+texelFetch(t,p+ivec2(1,0),0)+texelFetch(t,p+ivec2(0,1),0)+texelFetch(t,p+ivec2(1,1),0))*.25; }' }))
+      fragmentShader: `uniform sampler2DArray uTA, uTN; uniform int uMode; varying vec3 vT, vN; varying vec2 vA, vC; void main(){ if(abs(vC.x)>1.||abs(vC.y)>1.) discard; float l = floor(vT.z+.5); vec4 a = texture(uTA,vec3(vT.xy,l)); ${mipOf('vT.xy')} a.a *= 1.+m*.25; bool lf = l<10.5||l>15.5; if(lf&&a.a<.45) discard; if(uMode==0) gl_FragColor = vec4(sqrt(a.rgb),1.); else { vec3 n = normalize(vN); float ao = clamp(vA.x,0.,1.); gl_FragColor = vec4(n.xy*.5+.5, n.z*.5+.5, lf ? .55+.45*ao : .45*ao); } }` })
+    const down = new FullScreenQuad(new THREE.ShaderMaterial({ uniforms: { t: src }, depthTest: false, depthWrite: false, blending: THREE.NoBlending, vertexShader: 'void main(){ gl_Position = vec4(position.xy,0.,1.); }', fragmentShader: 'uniform sampler2D t; void main(){ ivec2 p = ivec2(gl_FragCoord.xy)*2; gl_FragColor = (texelFetch(t,p,0)+texelFetch(t,p+ivec2(1,0),0)+texelFetch(t,p+ivec2(0,1),0)+texelFetch(t,p+ivec2(1,1),0))*.25; }' }))
     const cam = new THREE.Camera(), sc = new THREE.Scene(); r.setClearColor(0, 0); m.blending = THREE.NoBlending
-    this.models.forEach((M, v) => { const g = new THREE.InstancedBufferGeometry(); g.index = M.lod[0].index; for (const k in M.lod[0].attributes) g.setAttribute(k, M.lod[0].attributes[k]); g.instanceCount = AZ * EL.length; const me = new THREE.Mesh(g, m); me.frustumCulled = false; sc.add(me); dim.value.set(M.R * 1.06, M.H)
-      for (const k of [0, 1]) { mode.value = k; r.setRenderTarget(tmp); r.clear(); r.render(sc, cam); T[k].texture.generateMipmaps = v === NV - 1; r.setRenderTarget(T[k], v); down.render(r) } sc.remove(me); g.dispose() })
-    r.setRenderTarget(keep); r.setClearColor(col, ca); tmp.dispose(); m.dispose(); down.dispose(); this.u.uIA.value = T[0].texture; this.u.uIN.value = T[1].texture
+    for (const k of [0, 1]) {
+      const W = AZ * FR[k], Hh = EL.length * FR[k], tmp = new THREE.WebGLRenderTarget(W * 2, Hh * 2, { depthBuffer: true, minFilter: THREE.NearestFilter, magFilter: THREE.NearestFilter }), to = T[k] = new THREE.WebGLArrayRenderTarget(W, Hh, NV, { depthBuffer: false, generateMipmaps: false, minFilter: THREE.LinearMipmapLinearFilter, magFilter: THREE.LinearFilter }); mode.value = k; src.value = tmp.texture
+      this.models.forEach((M, v) => { const g = new THREE.InstancedBufferGeometry(); g.index = M.lod[0].index; for (const q in M.lod[0].attributes) g.setAttribute(q, M.lod[0].attributes[q]); g.instanceCount = AZ * EL.length; const me = new THREE.Mesh(g, m); me.frustumCulled = false; sc.add(me); dim.value.set(M.R * 1.06, M.H)
+        r.setRenderTarget(tmp); r.clear(); r.render(sc, cam); to.texture.generateMipmaps = v === NV - 1; r.setRenderTarget(to, v); down.render(r); sc.remove(me); g.dispose() }); tmp.dispose()
+    }
+    r.setRenderTarget(keep); r.setClearColor(col, ca); m.dispose(); down.dispose(); this.u.uIA.value = T[0].texture; this.u.uIN.value = T[1].texture
   }
   private farMesh() {
     const g = new THREE.InstancedBufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute([-1, -1, 0, 1, -1, 0, 1, 1, 0, -1, 1, 0], 3)); g.setAttribute('normal', new THREE.Float32BufferAttribute([0, 1, 0, 0, 1, 0, 0, 1, 0, 0, 1, 0], 3)); g.setIndex([0, 1, 2, 0, 2, 3])
@@ -165,4 +179,3 @@ export class Trees {
     const D = this.data; for (let i = Math.floor((x - r) / 250); i <= Math.floor((x + r) / 250); i++) for (let j = Math.floor((-z - r) / 250); j <= Math.floor((-z + r) / 250); j++) { const c = this.chunks.get(i + ',' + j); if (c) for (let k = c.s, e = c.s + c.n; k < e; k++) { const o = k * ST, dx = D[o] - x, dz = D[o + 2] - z; if (dx * dx + dz * dz < (r + .4) * (r + .4)) cb(D[o], D[o + 2], this.models[D[o + 7]].trunkR * D[o + 4] * 1.1, D[o + 10] * .35) } }
   }
 }
-export async function pixels(url: string): Promise<ImageData> { const r = await fetch(url); if (!r.ok) throw new Error(url + ' ' + r.status); const b = await createImageBitmap(await r.blob(), { colorSpaceConversion: 'none', premultiplyAlpha: 'none' }), c = new OffscreenCanvas(b.width, b.height), g = c.getContext('2d', { willReadFrequently: true })!; g.drawImage(b, 0, 0); b.close(); return g.getImageData(0, 0, c.width, c.height) }

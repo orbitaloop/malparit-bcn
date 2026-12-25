@@ -3,7 +3,9 @@ import * as THREE from 'three'
 import type { Ctx } from '../core/ctx'
 import { rng } from '../core/rng'
 import { KIND, LIGHT, MATS, RECTS } from './tables'
+import { blank, fill, forgetData } from '../actors/pictures'
 import atlasUrl from '/assets/vehicles/atlas.webp?url'
+import smallUrl from '/assets/vehicles/atlas-small.webp?url'
 
 export interface VehShared {
   atlas: { value: THREE.Texture }; detail: { value: THREE.Texture }; matA: { value: THREE.Vector4[] }; matB: { value: THREE.Vector4[] }
@@ -23,8 +25,8 @@ function detailTexture(size = 256): THREE.DataTexture {
 }
 export function vehShared(ctx: Ctx): VehShared {
   if (shared) return shared
-  const atlas = new THREE.TextureLoader().load(atlasUrl); atlas.colorSpace = THREE.SRGBColorSpace; atlas.flipY = false; atlas.anisotropy = Math.min(8, ctx.renderer.capabilities.getMaxAnisotropy()); atlas.premultiplyAlpha = false
-  shared = { atlas: { value: atlas }, detail: { value: detailTexture() }, matA: { value: MATS.map(m => new THREE.Vector4(m[1][0], m[1][1], m[1][2], m[2])) }, matB: { value: MATS.map(m => new THREE.Vector4(m[3], m[4], m[5], 0)) }, night: { value: ctx.sun.night }, time: { value: 0 }, city: { value: 1 }, sunW: { value: ctx.sun.dir } }
+  const atlas = blank(true, Math.min(ctx.lite ? 4 : 8, ctx.renderer.capabilities.getMaxAnisotropy())); void fill(ctx.renderer, atlas, ctx.lite ? smallUrl : atlasUrl)
+  shared = { atlas: { value: atlas }, detail: { value: forgetData(detailTexture()) }, matA: { value: MATS.map(m => new THREE.Vector4(m[1][0], m[1][1], m[1][2], m[2])) }, matB: { value: MATS.map(m => new THREE.Vector4(m[3], m[4], m[5], 0)) }, night: { value: ctx.sun.night }, time: { value: 0 }, city: { value: 1 }, sunW: { value: ctx.sun.dir } }
   return shared
 }
 const rect = (n: string) => `vec4(${RECTS[n].map(x => x.toFixed(6)).join(',')})`
@@ -84,7 +86,7 @@ vec2 sz = big ? vec2(520., 110.) : vec2(220., 160.); float bl = big ? .085 : .17
     if (p.x < bl) { float ev = big ? p.y : (p.y - .12) / .76; c = ev > 0. && ev < 1. ? texture2D(uAtlas, eu.xy + eu.zw * vec2(clamp(p.x / bl, .02, .98), clamp(ev, .02, .98))).rgb : texture2D(uAtlas, eu.xy + eu.zw * vec2(.5, .03)).rgb; }
     else if (n >= 0 && n < 8 && n != 4 && (big || (low ? n > 4 : n < 4))) { float h = vh1(vInst.x * 57. + float(n) * 7.13); float gi = n < 4 ? floor(h * 10.) : n == 5 ? 10. + floor(h * 8.) : 10. + floor(h * 19.99); vec4 gl = ${rect('glyphs')}; float fx = cx - float(n); vec2 q = vec2((fx - .5) * 1.02 + .5, ly); if (q.y > 0. && q.y < 1. && fx > .02 && fx < .98) { float a = texture2D(uAtlas, vec2(gl.x + gl.z * (gi + q.x) / 30., gl.y + gl.w * q.y)).a; c = mix(c, ink, a); } }
     vec2 e = abs(p - .5) * sz; float bw = max(px * 700., .6), bd = max(e.x - (sz.x * .5 - 4.), e.y - (sz.y * .5 - 3.5)); c = mix(c, ink, .8 * (1. - smoothstep(1.2, 1.2 + bw, abs(bd - 1.))) * smoothstep(4., .8, bw)); }
-  if (k == ${K('led')}) { vec4 r = ${rect('led')}; float row = floor(vInst.z + .5); vec2 g = vec2(204., 18.); vec2 cell = floor(vUvV * g), q = fract(vUvV * g) - .5; vec2 sp = (cell + .5) / g; float t = textureLod(uAtlas, vec2(r.x + r.z * sp.x, r.y + r.w * (row + sp.y) / 16.), 1.).r; float f = 1. - smoothstep(.002, .012, px); float dot_ = mix(.55, smoothstep(.52, .30, length(q)), f); c = mix(vec3(.012), vec3(.04, .022, .006), dot_); vEmis = vec3(1., .43, .03) * smoothstep(.25, .6, t) * dot_ * mix(3.2, 4.5, uNight); vRgh = .25; }
+  if (k == ${K('led')}) { vec4 r = ${rect('led')}; float row = floor(vInst.z + .5); vec2 g = vec2(204., 18.); vec2 cell = floor(vUvV * g), q = fract(vUvV * g) - .5; vec2 sp = (cell + .5) / g; float t = textureLod(uAtlas, vec2(r.x + r.z * sp.x, r.y + r.w * (row + sp.y) / 16.), log2(float(textureSize(uAtlas, 0).x) / 1024.)).r; float f = 1. - smoothstep(.002, .012, px); float dot_ = mix(.55, smoothstep(.52, .30, length(q)), f); c = mix(vec3(.012), vec3(.04, .022, .006), dot_); vEmis = vec3(1., .43, .03) * smoothstep(.25, .6, t) * dot_ * mix(3.2, 4.5, uNight); vRgh = .25; }
   if (k == ${K('display')}) { vec2 p = vUvV; vec3 e = vec3(0.); int s = int(uDisp.x + .5); vec2 q = (p - vec2(.50, .34)) / vec2(.30, .44); if (q.x > 0. && q.x < 1. && q.y > 0. && q.y < 1.) e += vec3(.85, .95, 1.) * vDigit(q, s % 10); if (s > 9) { q = (p - vec2(.16, .34)) / vec2(.30, .44); if (q.x > 0. && q.x < 1. && q.y > 0. && q.y < 1.) e += vec3(.85, .95, 1.) * vDigit(q, s / 10); }
     float bx = (p.x - .12) / .76; if (bx > 0. && bx < 1. && p.y > .12 && p.y < .20) { float on = step(bx, uDisp.y) * step(.12, fract(bx * 5.)); e += on * (uDisp.y < .22 ? vec3(1., .12, .05) : vec3(.12, 1., .4)); } if (length((p - vec2(.84, .88)) * vec2(1., 1.15)) < .035) e += uDisp.z > .5 ? vec3(.2, .5, 1.) * 1.4 : vec3(.03); vec2 z = p - vec2(.5, .88); if (abs(z.y) < .018 && abs(z.x) < .16 * uDisp.w) e += vec3(1., .4, .06); vEmis = e * mix(1.9, 1.1, uNight); }
   if (k == ${K('grille')}) { vec2 q = vObj.xy * vec2(1., 1.) * 46.; float r = abs(fract(q.y) - .5) * 2.; float f = 1. - smoothstep(.004, .016, px); float b = smoothstep(.25, .6, r); c = mix(c, mix(vec3(.006), c * 1.5, b), f); vHgt = b * .004 * f; vAoX *= mix(.8, mix(.2, 1., b), f); }

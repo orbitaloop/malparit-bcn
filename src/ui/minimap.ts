@@ -10,7 +10,7 @@ export class Minimap {
   constructor(private game: Game, private tiles: MapTiles, private nav: Nav, private mis: Missions) {}
   resize(px: number) { const d = Math.min(2, devicePixelRatio || 1), n = Math.max(80, Math.round(px * d)); if (n !== this.px) { this.px = n; this.cv.width = this.cv.height = n } }
   update(dt: number) {
-    if ((this.t -= dt) > 0 || !this.px) return; this.t = 1 / 30; const g = this.g, n = this.px, p = this.game.player, v = Math.abs(p.speed), want = 1.45 - Math.min(.65, v * .05); this.zoom += (want - this.zoom) * .06; const s = this.zoom * n / 230, cx = n / 2, cy = n * .60, x = p.pos.x, z = p.pos.z, yaw = p.yaw, r = n / s
+    if ((this.t -= dt) > 0 || !this.px) return; this.t = this.game.ctx.lite ? 1 / 15 : 1 / 30; const g = this.g, n = this.px, p = this.game.player, v = Math.abs(p.speed), want = 1.45 - Math.min(.65, v * .05); this.zoom += (want - this.zoom) * .06 * (this.game.ctx.lite ? 2 : 1); const s = this.zoom * n / 230, cx = n / 2, cy = n * .60, x = p.pos.x, z = p.pos.z, yaw = p.yaw, r = n / s
     g.setTransform(1, 0, 0, 1, 0, 0); g.fillStyle = PAPER; g.fillRect(0, 0, n, n)
     // forward (sin yaw, cos yaw) must point up
     const c = Math.cos(yaw), q = Math.sin(yaw); g.setTransform(-c * s, -q * s, q * s, -c * s, cx + (c * x - q * z) * s, cy + (q * x + c * z) * s); g.imageSmoothingQuality = 'medium'; this.tiles.draw(g, x, z, r * .82, r * .82, true)

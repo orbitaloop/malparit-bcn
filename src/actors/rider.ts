@@ -13,6 +13,7 @@ import { RagBody, lift, riseKeys, type RiseKey } from './chars-ragbody'
 import { PhysicsLite } from './physics-lite'
 import { buildGear, type GearOpts } from './chars-gear'
 import { patchHero } from './chars-skin'
+import { blank, fill, forget } from './pictures'
 export type Target = THREE.Object3D | THREE.Vector3
 /** Everything is in WORLD space and read again at each update (pass live objects). Object3D targets also give the orientation: hands +z = forward, x along the bar; feet +z = toes, +y = sole normal, origin under the ball of the foot. */
 export interface RiderTargets {
@@ -53,18 +54,18 @@ export class Rider {
     this.phys = o.physics ?? null; this.r = rng(o.seed ?? 4242); this.root.name = 'rider'; this.ready = this.load()
   }
   private async load() {
-    const id = this.avatar, [d, ref, bin] = await Promise.all([loadCharData(), fetch(url(`hero-${id}.json`)).then(r => r.json()), buf(`hero-${id}.bin`)]), g = await decodeMesh(bin, ref as MeshRef), tl = new THREE.TextureLoader()
-    const tex = async (f: string, s: boolean) => { const t = await tl.loadAsync(url('tex/' + f)); t.flipY = false; t.colorSpace = s ? THREE.SRGBColorSpace : THREE.NoColorSpace; t.anisotropy = 8; return t }
+    const id = this.avatar, [d, ref, bin] = await Promise.all([loadCharData(), fetch(url(`hero-${id}.json`)).then(r => r.json()), buf(`hero-${id}.bin`)]), g = await decodeMesh(bin, ref as MeshRef), dir = 'tex/' + (this.ctx.lite ? 'small/' : '')
+    const tex = (f: string, s: boolean) => fill(this.ctx.renderer, blank(s, this.ctx.lite ? 4 : 8), url(dir + f))
     const [map, nor] = await Promise.all([tex(`hero-${id}.webp`, true), tex(`hero-${id}_n.webp`, false), this.phys ? null : PhysicsLite.create().then(p => this.phys = p)])
     this.data = d; this.sex = ref.sex; this.rest = d.rest[this.sex]; this.bind = new Pose().setBind(this.rest).rot
     const geo = (q: typeof g) => { const b = new THREE.BufferGeometry(); b.setAttribute('position', new THREE.BufferAttribute(q.position, 3)); b.setAttribute('normal', new THREE.BufferAttribute(q.normal, 3, true)); b.setAttribute('uv', new THREE.BufferAttribute(q.uv, 2, true)); b.setAttribute('skinIndex', new THREE.BufferAttribute(q.bone, 4)); b.setAttribute('skinWeight', new THREE.BufferAttribute(q.weight, 4, true)); b.setIndex(new THREE.BufferAttribute(q.index, 1)); b.boundingSphere = new THREE.Sphere(V(0, 1, 0), 3); return b }
     const bones = Array.from({ length: NB }, () => new THREE.Bone()), sk = this.skel = new RigSkeleton(bones, bones.map(() => new THREE.Matrix4())); sk.computeBoneTexture()
     const mat = new THREE.MeshStandardMaterial({ map, normalMap: nor, alphaTest: .45, roughness: .6, metalness: 0, side: THREE.DoubleSide, shadowSide: THREE.DoubleSide }); for (const [k, u] of [['top', this.uni.uTop], ['bottom', this.uni.uBot]] as const) if (this.o[k] !== undefined) { const c = new THREE.Color(this.o[k]!), m = d.avatars.find(a => a.id === id)?.mean?.[k]?.[3] ?? .3; u.value.set(c.r / m, c.g / m, c.b / m, .94) }
     patchHero(mat, { ...this.uni }); this.ctx.lit(mat)
-    const add = (b: THREE.BufferGeometry, m: THREE.Material, name: string) => { const s = new THREE.SkinnedMesh(b, m); s.bindMode = 'detached' as any; s.bind(sk, new THREE.Matrix4()); s.frustumCulled = false; s.castShadow = s.receiveShadow = true; s.name = name; this.root.add(s); this.meshes.push(s); return s }
+    const add = (b: THREE.BufferGeometry, m: THREE.Material, name: string) => { const s = new THREE.SkinnedMesh(b, m); s.bindMode = 'detached' as any; s.bind(sk, new THREE.Matrix4()); s.boundingSphere = new THREE.Sphere(V(0, 1, 0), 3); s.frustumCulled = false; s.castShadow = s.receiveShadow = true; s.name = name; this.root.add(s); this.meshes.push(s); return s }
     const gear = buildGear(g, this.rest, this.sex, this.o), gm = gear.material; patchHero(gm, { ...this.uni, uTop: { value: new THREE.Vector4(1, 1, 1, 0) }, uBot: { value: new THREE.Vector4(1, 1, 1, 0) } }, true); this.ctx.lit(gm)
     if (this.o.helmet !== false) { gear.tuck(g.position); this.helmet = add(gear.helmet, gm, 'helmet') } if (this.o.backpack !== false) this.pack = add(gear.pack, gm, 'backpack')
-    add(geo(g), mat, 'rider-' + id); this.P.sample(d, d.clip.idle ?? 0, this.sex, 0); this.F.run(this.P, this.rest); this.skin(); return this
+    for (const m of this.meshes) forget(m.geometry); const body = geo(g); forget(body); add(body, mat, 'rider-' + id); this.P.sample(d, d.clip.idle ?? 0, this.sex, 0); this.F.run(this.P, this.rest); this.skin(); return this
   }
   // ---- riding
   /** give the contact points. Missing ones keep their last value. See RiderTargets */

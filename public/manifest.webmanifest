@@ -1,0 +1,19 @@
+{
+  "name": "MALPARIT!",
+  "short_name": "MALPARIT!",
+  "description": "La Barcelona de verdad. Insultos de verdad. Cero muertos.",
+  "lang": "es",
+  "start_url": "./",
+  "scope": "./",
+  "display": "fullscreen",
+  "display_override": ["fullscreen", "standalone"],
+  "orientation": "landscape",
+  "background_color": "#8b8473",
+  "theme_color": "#29241e",
+  "categories": ["games"],
+  "icons": [
+    { "src": "assets/ui/icon-192.png", "sizes": "192x192", "type": "image/png" },
+    { "src": "assets/ui/icon-512.png", "sizes": "512x512", "type": "image/png" },
+    { "src": "assets/ui/icon-maskable-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" }
+  ]
+}

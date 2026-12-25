@@ -4,7 +4,7 @@ import { CSM } from 'three/addons/csm/CSM.js'
 import { EffectComposer, RenderPass, EffectPass, BloomEffect, Effect, BlendFunction } from 'postprocessing'
 import { N8AOPostPass } from 'n8ao'
 import { SkySystem, SKY_MAP } from './sky'
-import type { Quality } from './ctx'
+import { LITE, type Quality } from './ctx'
 
 export interface QualityDef { dpr: number; msaa: number; shadow: number; cascades: number; shadowFar: number; ao: 'Performance' | 'Low' | 'Medium' | 'High' | null; aoHalf: boolean; bloom: boolean; view: number }
 export const QUALITY: Record<Quality, QualityDef> = {
@@ -13,10 +13,13 @@ export const QUALITY: Record<Quality, QualityDef> = {
   high: { dpr: 1.35, msaa: 4, shadow: 2048, cascades: 3, shadowFar: 340, ao: 'Low', aoHalf: true, bloom: true, view: 5200 },
   ultra: { dpr: 2, msaa: 4, shadow: 4096, cascades: 4, shadowFar: 520, ao: 'Medium', aoHalf: false, bloom: true, view: 7000 },
 }
+/** Pixels per point on a phone: 'low' (.8) is a blur on a screen that has three. The engine goes down to 60 % of it by itself when the phone is slow */
+const PHONE_DPR = 1.3
 const FOG_FRAG = /* glsl */`
 #ifdef MP_ATMOS
 { vec3 vv = vMpW - cameraPosition; float dist = length(vv); vec3 vd = vv/max(dist,1e-3);
   float hf = exp(-max(0., min(vMpW.y, cameraPosition.y))*uFogK.y*.55); float od = dist*uFogK.x*(.35+.65*hf); od *= 1. - .35*exp(-dist/900.);
+  gl_FragColor.rgb = max(gl_FragColor.rgb, vec3(0.)); // light is never negative: such a pixel came out black
   vec3 ext = exp(-od*vec3(.72,1.,1.42)); vec3 hd = normalize(vec3(vd.x, max(vd.y,.0)*.6+.018, vd.z)); vec3 sc = texture2D(uSkyLut, mpSkyUV(hd)).rgb;
   gl_FragColor.rgb = gl_FragColor.rgb*ext + sc*(1.-ext); }
 #endif`
@@ -48,6 +51,10 @@ export class Engine {
   constructor(parent: HTMLElement, quality: Quality = 'high') {
     this.quality = quality; this.q = QUALITY[quality]
     const r = this.renderer = new THREE.WebGLRenderer({ antialias: false, stencil: false, depth: false, powerPreference: 'high-performance' }); parent.append(r.domElement)
+    // `flat` varyings take the value of the LAST corner of a triangle in WebGL, of the first one in Metal: on every Apple device the index buffer of each such draw was written again
+    // (200 MB in Safari). All our flat values are the same on the three corners, so the first one is just as good
+    const first = () => { const g = r.getContext(), e = g.getExtension('WEBGL_provoking_vertex') as { FIRST_VERTEX_CONVENTION_WEBGL: number; provokingVertexWEBGL(m: number): void } | null; e?.provokingVertexWEBGL(e.FIRST_VERTEX_CONVENTION_WEBGL) }
+    first(); r.domElement.addEventListener('webglcontextrestored', first)
     r.shadowMap.enabled = true; r.shadowMap.type = THREE.PCFShadowMap; r.toneMapping = THREE.NoToneMapping; r.info.autoReset = false
     this.camera = new THREE.PerspectiveCamera(62, innerWidth / innerHeight, 0.12, 14000)
     this.sky = new SkySystem(r, this.scene); const { uNight, ...fog } = this.sky.fog; this.globals = { ...fog, uMpNight: uNight, uLampMap: { value: blank() }, uLampBox: { value: new THREE.Vector4(0, 0, 1, 1) }, uMpTime: { value: 0 } }
@@ -57,7 +64,7 @@ export class Engine {
   private build() {
     const q = this.q; this.csm?.remove(); this.csm?.dispose()
     this.csm = new CSM({ camera: this.camera, parent: this.scene, cascades: q.cascades, maxFar: q.shadowFar, mode: 'custom', customSplitsCallback: (n: number, _near: number, _far: number, b: number[]) => { const p = n === 2 ? [0.16, 1] : n === 3 ? [0.055, 0.24, 1] : [0.035, 0.12, 0.38, 1]; b.push(...p) }, shadowMapSize: q.shadow, lightNear: 1, lightFar: 1600, lightMargin: 420, lightDirection: new THREE.Vector3(0, -1, 0), lightIntensity: 1 } as any)
-    this.csm.fade = true; this.csm.lights.forEach((l, i) => { l.shadow.normalBias = [0.022, 0.05, 0.16, 0.4][i] * (2048 / q.shadow); l.shadow.bias = [-0.00006, -0.00010, -0.0002, -0.0004][i]; l.shadow.radius = 1.4 })
+    this.csm.fade = true; this.csm.lights.forEach((l, i) => { l.shadow.normalBias = [0.022, 0.05, 0.16, 0.4][i] * (2048 / q.shadow); l.shadow.bias = [-0.00006, -0.00010, -0.0002, -0.0004][i]; l.shadow.radius = 1.4; l.shadow.map = shadowMap(q.shadow) })
     this.composer?.dispose(); this.composer = new EffectComposer(this.renderer, { frameBufferType: THREE.HalfFloatType, multisampling: q.msaa, stencilBuffer: false })
     this.composer.addPass(new RenderPass(this.scene, this.camera))
     if (q.ao) { const ao = this.ao = new N8AOPostPass(this.scene, this.camera, innerWidth, innerHeight); Object.assign(ao.configuration, { aoRadius: 2.2, distanceFalloff: 0.6, intensity: 2.6, halfRes: q.aoHalf, gammaCorrection: false, color: new THREE.Color(0.02, 0.022, 0.035) }); ao.setQualityMode(q.ao); this.composer.addPass(ao) } else this.ao = undefined
@@ -87,7 +94,7 @@ export class Engine {
     }
     m.customProgramCacheKey = () => 'mp' + this.q.cascades + key(); return m
   }
-  resize() { const w = innerWidth, h = innerHeight; this.camera.aspect = w / h; this.camera.updateProjectionMatrix(); this.renderer.setPixelRatio(Math.min(this.q.dpr, devicePixelRatio * 1.0) * this.scale); this.renderer.setSize(w, h); this.composer.setSize(w, h); this.csm.updateFrustums() }
+  resize() { const w = innerWidth, h = innerHeight; this.camera.aspect = w / h; this.camera.updateProjectionMatrix(); this.renderer.setPixelRatio(Math.min(LITE ? Math.max(this.q.dpr, PHONE_DPR) : this.q.dpr, devicePixelRatio) * this.scale); this.renderer.setSize(w, h); this.composer.setSize(w, h); this.csm.updateFrustums() }
   render(dt: number, t: number) {
     // the resolution changes BEFORE the picture is drawn: resizing empties the canvas, done after it the player saw one blank frame each time
     if (this.dynamic && dt < 0.2) { this.ema += (dt * 1000 - this.ema) * 0.04; this.cool -= dt; if (this.cool < 0) { if (this.ema > 19.5 && this.scale > 0.6) { this.setScale(this.scale * .85, 2) } else if (this.ema < 11.5 && this.scale < 1) { this.setScale(this.scale * 1.12, 8) } } }
@@ -109,5 +116,10 @@ export class Engine {
   /** each change rebuilds the picture buffers (a small stall): few big steps, and the next game starts with the last good value */
   private setScale(k: number, wait: number) { this.scale = Math.min(1, Math.max(.6, k)); this.cool = wait; this.resize(); try { localStorage.setItem('mp.scale', this.scale.toFixed(2)) } catch { /* private window */ } }
   get renderScale() { return this.scale }
+}
+/** the map three.js would make, with one byte of colour per pixel instead of four: only the depth is read */
+function shadowMap(px: number) {
+  const d = new THREE.DepthTexture(px, px, THREE.UnsignedIntType); d.name = 'shadowMap'; d.compareFunction = THREE.LessEqualCompare; d.minFilter = d.magFilter = THREE.LinearFilter
+  return new THREE.WebGLRenderTarget(px, px, { format: THREE.RedFormat, depthTexture: d })
 }
 function blank() { const t = new THREE.DataTexture(new Uint8Array([0]), 1, 1, THREE.RedFormat); t.needsUpdate = true; return t }

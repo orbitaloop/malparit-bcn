@@ -1,6 +1,7 @@
 /** Ground materials drawn by the GPU at load time into two texture arrays (albedo+roughness, normal+height).
  *  Layer ids match M{} in pipeline/ground.py. Albedo is stored as sqrt(linear). */
 import * as THREE from 'three'
+import { LITE } from '../core/ctx'
 import { FullScreenQuad } from 'three/addons/postprocessing/Pass.js'
 export const LAYERS = 16
 /** metres covered by one repeat of each layer */
@@ -52,8 +53,8 @@ S eval(vec2 u){ S s; int L = uLayer;
 void main(){ S s = eval(vUv); if(uMode==0){ gl_FragColor = vec4(sqrt(clamp(s.c,0.,1.)), clamp(s.r,0.,1.)); return; }
   vec2 e = vec2(1./1024.,0.); float hx = eval(fract(vUv+e)).h-eval(fract(vUv-e)).h, hy = eval(fract(vUv+e.yx)).h-eval(fract(vUv-e.yx)).h; float k = uLayer==0||uLayer==9 ? .55 : uLayer==1||uLayer==2 ? 1.0 : .8; vec2 n = -vec2(hx,hy)*k; gl_FragColor = vec4(n*.5+.5, s.h, 1.); }`
 export function makeGroundTextures(r: THREE.WebGLRenderer, size = 1024) {
-  const mk = () => { const t = new THREE.WebGLArrayRenderTarget(size, size, LAYERS, { depthBuffer: false, generateMipmaps: false, minFilter: THREE.LinearMipmapLinearFilter, magFilter: THREE.LinearFilter, wrapS: THREE.RepeatWrapping, wrapT: THREE.RepeatWrapping, anisotropy: 8 }); return t }
-  const A = mk(), N = mk(), m = new THREE.ShaderMaterial({ vertexShader: 'varying vec2 vUv; void main(){ vUv = uv; gl_Position = vec4(position.xy,0.,1.); }', fragmentShader: GL.replace('uv0: ;', ''), uniforms: { uLayer: { value: 0 }, uMode: { value: 0 }, uTile: { value: new THREE.Vector2() } }, depthTest: false, depthWrite: false }), q = new FullScreenQuad(m), o = r.getRenderTarget()
+  const mk = (size: number) => { const t = new THREE.WebGLArrayRenderTarget(size, size, LAYERS, { depthBuffer: false, generateMipmaps: false, minFilter: THREE.LinearMipmapLinearFilter, magFilter: THREE.LinearFilter, wrapS: THREE.RepeatWrapping, wrapT: THREE.RepeatWrapping, anisotropy: 8 }); return t }
+  const A = mk(size), N = mk(LITE ? size / 2 : size), m = new THREE.ShaderMaterial({ vertexShader: 'varying vec2 vUv; void main(){ vUv = uv; gl_Position = vec4(position.xy,0.,1.); }', fragmentShader: GL.replace('uv0: ;', ''), uniforms: { uLayer: { value: 0 }, uMode: { value: 0 }, uTile: { value: new THREE.Vector2() } }, depthTest: false, depthWrite: false }), q = new FullScreenQuad(m), o = r.getRenderTarget()
   for (const [t, mode] of [[A, 0], [N, 1]] as const) for (let i = 0; i < LAYERS; i++) { t.texture.generateMipmaps = i === LAYERS - 1; m.uniforms.uLayer.value = i; m.uniforms.uMode.value = mode; m.uniforms.uTile.value.set(TILE[i], TILE_Y[i]); r.setRenderTarget(t, i); q.render(r) }
   r.setRenderTarget(o); q.dispose(); m.dispose(); return { albedo: A.texture, normal: N.texture }
 }

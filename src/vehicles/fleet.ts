@@ -4,7 +4,8 @@ import * as THREE from 'three'
 import type { Ctx, System } from '../core/ctx'
 import { rng, type Rng } from '../core/rng'
 import { baseMaterial, patchVehicle, vehShared } from './matlib'
-import { decode, fetchPack, type PackEntry } from './load'
+import { decode, fetchPack, turnCorners, type PackEntry } from './load'
+import { forget } from '../actors/pictures'
 import metaJson from './cars.meta.json'
 import binUrl from '/assets/vehicles/cars.bin?url'
 
@@ -78,14 +79,11 @@ export class Fleet implements System {
   private mats: Float32Array; private data: Float32Array; private tMat: THREE.DataTexture; private tData: THREE.DataTexture; private dirtyM = true; private dirtyD = true
   private body: FleetMesh; private glass: FleetMesh; private L: [Layer, Layer, Layer]; private lods: number[][][][] = []; private rad: number[] = []; private midY: number[] = []; private maxI = 0
   private fr = new THREE.Frustum(); private pm = new THREE.Matrix4(); private pl = new Float32Array(24); private sh; private eye = new THREE.Vector3(); private zoom = 1; private night = -1; private auto: Uint8Array
-  static async load(ctx: Ctx, o: FleetOptions = {}): Promise<Fleet> { return new Fleet(ctx, await fetchPack(binUrl), o) }
-  private constructor(readonly ctx: Ctx, bin: Uint8Array, o: FleetOptions) {
-    const cap = this.cap = Math.ceil((o.capacity ?? 1024) / 256) * 256, meta = META, names = Object.keys(meta), Sh = this.sh = vehShared(ctx)
-    this.far = o.far ?? 900; this.shadowFar = o.shadowFar ?? 150; this.lodScale = ({ low: .55, medium: .8, high: 1, ultra: 1.5 } as const)[ctx.quality]
-    // one geometry for all the models
+  /** one geometry for all the models. Apart from the constructor on purpose: the callbacks made there live as long as the game, and would keep the file and the arrays of this function with them (16 MB) */
+  private build(bin: Uint8Array, th: number, W: number): THREE.BufferGeometry {
+    const meta = META, names = Object.keys(meta)
     let nv = 0, ni = 0; for (const n of names) { nv += meta[n].nv; ni += meta[n].ni }
     const P = new Int16Array(nv * 4), N = new Int16Array(nv * 4), U = new Int16Array(nv * 2), D = new Uint8Array(nv * 4), I = new Uint32Array(ni); let v = 0, i = 0
-    const th = Math.ceil(cap / ROW), W = PW * ROW, H = th + names.length; this.data = new Float32Array(W * H * 4)
     names.forEach((n, t) => {
       const e = meta[n], s = decode(e, bin); P.set(s.P, v * 4); N.set(s.N, v * 4); U.set(s.U, v * 2); D.set(s.D, v * 4); for (let k = 0; k < s.I.length; k++) I[i + k] = s.I[k] + v
       this.lods.push(e.lods.map(l => l.map(([a, c]) => [(a + i) * 4, c]))); v += e.nv; i += e.ni; this.names.push(n)
@@ -94,9 +92,15 @@ export class Fleet implements System {
       const o4 = (th + t) * W * 4, T = this.data; T.set([e.scale, e.tyreW ?? .2, e.wheelR, THREE.MathUtils.degToRad(e.tilt ?? 0)], o4)
       for (const k in e.parts ?? {}) { const q = e.parts[k], b = o4 + (2 + +k * 2) * 4; if (+k >= PARTS) continue; T.set([...q.p, q.spin ?? 0], b); T.set(q.s ?? [0, 0, 0, 0], b + 4) }
     })
+    turnCorners(this.ctx.renderer, I, D)
     const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.BufferAttribute(P, 4, true)); g.setAttribute('normal', new THREE.BufferAttribute(N, 4, true)); g.setAttribute('uv', new THREE.BufferAttribute(U, 2, true)); g.setAttribute('aD', new THREE.BufferAttribute(D, 4)); g.setIndex(new THREE.BufferAttribute(I, 1)); g.boundingSphere = new THREE.Sphere(new THREE.Vector3(), 1e6)
-    for (const a of [...Object.values(g.attributes), g.index!]) (a as THREE.BufferAttribute).onUpload(function (this: THREE.BufferAttribute) { (this as any).array = new (this.array.constructor as any)(0) })
-    this.maxI = ni
+    forget(g); this.maxI = ni; return g
+  }
+  static async load(ctx: Ctx, o: FleetOptions = {}): Promise<Fleet> { return new Fleet(ctx, await fetchPack(binUrl), o) }
+  private constructor(readonly ctx: Ctx, bin: Uint8Array, o: FleetOptions) {
+    const cap = this.cap = Math.ceil((o.capacity ?? 1024) / 256) * 256, meta = META, names = Object.keys(meta), Sh = this.sh = vehShared(ctx)
+    this.far = o.far ?? 900; this.shadowFar = o.shadowFar ?? 150; this.lodScale = ({ low: .55, medium: .8, high: 1, ultra: 1.5 } as const)[ctx.quality]
+    const th = Math.ceil(cap / ROW), W = PW * ROW, H = th + names.length; this.data = new Float32Array(W * H * 4); const g = this.build(bin, th, W)
     // textures
     const mw = Math.ceil(Math.sqrt(cap * 4) / 4) * 4; this.mats = new Float32Array(mw * mw * 4); this.tMat = new THREE.DataTexture(this.mats, mw, mw, THREE.RGBAFormat, THREE.FloatType); this.tData = new THREE.DataTexture(this.data, W, H, THREE.RGBAFormat, THREE.FloatType); this.tMat.needsUpdate = this.tData.needsUpdate = true; this.auto = new Uint8Array(cap).fill(1)
     this.L = [new Layer(cap), new Layer(cap), new Layer(cap)]

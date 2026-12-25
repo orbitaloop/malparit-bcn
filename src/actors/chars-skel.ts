@@ -1,6 +1,6 @@
 /** Shared 38 bone skeleton (3ds Max Biped reduced), asset loading and CPU poses. Bone X axis runs along the bone. */
 import * as THREE from 'three'
-import { MeshoptDecoder } from 'meshoptimizer/decoder'
+import { MeshoptDecoder } from 'three/addons/libs/meshopt_decoder.module.js' // the same one as the vehicles and the monuments: one WebAssembly memory
 const hand = (s: string) => ['Clavicle', 'UpperArm', 'Forearm', 'Hand', 'Finger0', 'Finger01', 'Finger1', 'Finger11', 'Finger2', 'Finger21', 'Finger3', 'Finger31'].map(b => s + b)
 const leg = (s: string) => ['Thigh', 'Calf', 'Foot', 'Toe0'].map(b => s + b)
 export const BONES = ['Pelvis', 'Spine', 'Spine1', 'Spine2', 'Neck', 'Head', ...hand('L_'), ...hand('R_'), ...leg('L_'), ...leg('R_')]

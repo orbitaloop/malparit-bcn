@@ -3,6 +3,7 @@ import * as THREE from 'three'
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js'
 import { MeshoptDecoder } from 'three/addons/libs/meshopt_decoder.module.js'
 import type { Ctx, System } from '../core/ctx'
+import { release, stripTexture } from './pictures'
 
 export type L10n = { fr: string; en: string; es: string; ca: string }
 export interface LandmarkDef {
@@ -57,7 +58,7 @@ export class Landmarks implements System {
     const lm = new Landmarks(ctx)
     const [json, a, n, far] = await Promise.all([
       fetch(url('landmarks.json')).then(r => r.json()) as Promise<{ metal: number[]; detail: number[]; micro: number; landmarks: LandmarkDef[] }>,
-      layers(url('detail_a.webp'), true, ctx.renderer), layers(url('detail_n.webp'), false, ctx.renderer), lm.loader.loadAsync(url('far.glb'))])
+      stripTexture(url('detail_a.webp'), LAYER_PX, ctx.renderer, { srgb: true, anisotropy: 8 }), stripTexture(url('detail_n.webp'), LAYER_PX, ctx.renderer, { anisotropy: 8 }), lm.loader.loadAsync(url('far.glb'))])
     lm.u.uA.value = a; lm.u.uN.value = n; lm.u.uMetal.value.set(json.metal); lm.u.uDet.value.set(json.detail); lm.u.uMicro.value = json.micro
     const meshes = new Map<string, THREE.Mesh>(); far.scene.updateMatrixWorld(true)
     far.scene.traverse(o => { if ((o as THREE.Mesh).isMesh) meshes.set(o.name, o as THREE.Mesh) })
@@ -71,6 +72,7 @@ export class Landmarks implements System {
         for (const q of [1, 2]) { const m = meshes.get(`${def.id}_L${q}`); if (m) lm.settle(it, it.lods[q] = lm.adopt(m, g, q)) }
         lm.root.add(g); lm.items.push(it); if (def.id === 'cabin') lm.cars.push({ it, side: lm.cars.length ? 1 : -1 })
         if (def.drape) lm.drape(it)
+        for (const m of it.lods) if (m) release(m.geometry)
       }
     }
     if (lm.cars.length) lm.cable()
@@ -145,7 +147,7 @@ export class Landmarks implements System {
               radiance = mix(radiance, st.rgb * (e * RECIPROCAL_PI + vec3(.010, .006, .003) * uLmNight), st.a); } }
           #endif`)
         .replace('#include <aomap_fragment>', `
-          float lmAO = lmGlass > .5 ? max(vBk.x, .85) : vBk.x; reflectedLight.indirectDiffuse *= lmAO; reflectedLight.directDiffuse *= mix(.72, 1., smoothstep(0., .55, lmAO));
+          float lmAO = clamp(lmGlass > .5 ? max(vBk.x, .85) : vBk.x, 0., 1.); reflectedLight.indirectDiffuse *= lmAO; reflectedLight.directDiffuse *= mix(.72, 1., smoothstep(0., .55, lmAO));
           #if defined( USE_ENVMAP ) && defined( STANDARD )
             reflectedLight.indirectSpecular *= computeSpecularOcclusion(saturate(dot(geometryNormal, geometryViewDir)), lmAO, material.roughness);
           #endif`)
@@ -215,7 +217,7 @@ export class Landmarks implements System {
     try {
       const twin = this.items.find(o => o.def === it.def && o.state === 2)?.lods[0]
       if (twin) { const m = new THREE.Mesh(twin.geometry, this.material); m.matrixAutoUpdate = false; m.matrix.copy(twin.matrix); m.castShadow = m.receiveShadow = true; m.visible = false; it.group.add(m); m.updateMatrixWorld(true); it.lods[0] = m }
-      else { const f = await this.loader.loadAsync(url(it.def.file)); f.scene.updateMatrixWorld(true); f.scene.traverse(o => { if ((o as THREE.Mesh).isMesh) this.settle(it, it.lods[0] = this.adopt(o as THREE.Mesh, it.group, 0)) }); if (it.def.drape) this.drape(it, it.lods[0]) }
+      else { const f = await this.loader.loadAsync(url(it.def.file)); f.scene.updateMatrixWorld(true); f.scene.traverse(o => { if ((o as THREE.Mesh).isMesh) this.settle(it, it.lods[0] = this.adopt(o as THREE.Mesh, it.group, 0)) }); if (it.def.drape) this.drape(it, it.lods[0]); if (it.lods[0]) release(it.lods[0].geometry) }
       it.state = 2; it.level = -1; this.stats.loaded++
     } catch (e) { console.error('landmark', it.def.id, e) } finally { this.busy-- }
   }
@@ -248,14 +250,4 @@ export class Landmarks implements System {
     return best
   }
   dispose() { this.root.removeFromParent(); this.root.traverse(o => (o as THREE.Mesh).geometry?.dispose()); this.material.dispose(); this.u.uA.value?.dispose(); this.u.uN.value?.dispose() }
-}
-
-/** vertical strip of square layers -> mipmapped array texture */
-async function layers(src: string, srgb: boolean, r: THREE.WebGLRenderer): Promise<THREE.DataArrayTexture> {
-  const b = await createImageBitmap(await (await fetch(src)).blob(), { colorSpaceConversion: 'none', premultiplyAlpha: 'none' }), n = b.height / LAYER_PX
-  const cv = new OffscreenCanvas(LAYER_PX, LAYER_PX), g = cv.getContext('2d', { willReadFrequently: true })!, data = new Uint8Array(LAYER_PX * LAYER_PX * 4 * n)
-  for (let i = 0; i < n; i++) { g.drawImage(b, 0, -i * LAYER_PX); data.set(g.getImageData(0, 0, LAYER_PX, LAYER_PX).data, i * LAYER_PX * LAYER_PX * 4) }
-  b.close(); const t = new THREE.DataArrayTexture(data, LAYER_PX, LAYER_PX, n)
-  t.format = THREE.RGBAFormat; t.type = THREE.UnsignedByteType; t.colorSpace = srgb ? THREE.SRGBColorSpace : THREE.NoColorSpace; t.wrapS = t.wrapT = THREE.RepeatWrapping
-  t.minFilter = THREE.LinearMipmapLinearFilter; t.magFilter = THREE.LinearFilter; t.generateMipmaps = true; t.anisotropy = Math.min(8, r.capabilities.getMaxAnisotropy()); t.needsUpdate = true; return t
 }

@@ -33,6 +33,8 @@ export const ICON: Record<string, string> = {
   star: svg('0 0 40 40', '<path d="M8 38V20h4V10h4V4h8v6h4v10h4v18H23v-9h-6v9z"/>'),
   arrow: svg('0 0 40 40', '<path d="M20 3 35 36 20 28 5 36z"/>'), left: svg('0 0 40 40', '<path d="M14 6v8h10c7 0 12 5 12 12v10h-8V27c0-3-2-5-5-5h-9v8L1 18z"/>'), right: svg('0 0 40 40', '<path d="M26 6v8H16C9 14 4 19 4 26v10h8V27c0-3 2-5 5-5h9v8l13-12z"/>'), up: svg('0 0 40 40', '<path d="M20 2 34 18h-9v20H15V18H6z"/>'), uturn: svg('0 0 40 40', '<path d="M8 38V16a11 11 0 0 1 22 0v6h7L26 36 15 22h7v-6a3 3 0 0 0-6 0v22z"/>'), flag: svg('0 0 40 40', '<path d="M8 2h4v36H8zM14 4h22l-6 8 6 8H14z"/>'),
   pause: svg('0 0 40 40', '<path d="M8 6h9v28H8zM23 6h9v28h-9z"/>'), hop: svg('0 0 40 40', '<path d="M20 4 34 18h-8v8H14v-8H6zM8 31h24v5H8z"/>'), bell: svg('0 0 40 40', '<path d="M17 3h6v4c7 1 10 6 10 13v7l4 5H3l4-5v-7C7 13 10 8 17 7zM15 34h10a5 5 0 0 1-10 0Z"/>'), brake: svg('0 0 40 40', '<path d="M12 3h16l9 9v16l-9 9H12l-9-9V12z"/><path d="M10 17h20v6H10z" fill="var(--cut,#fff)"/>'),
+  thumb: svg('0 0 40 40', '<path d="M13 38V21c0-3 1-5 2-8l2-8c1-4 7-4 7 0v11c6 0 11 3 11 9 0 4-2 9-5 13z"/><path d="M17.500 7.500c.6-2 3.700-2 3.700 0v5h-5z" fill="var(--cut,#fff)"/>'),
+  wide: svg('0 0 40 40', '<path d="M4 4h12v6H10v6H4zM24 4h12v12h-6v-6h-6zM4 24h6v6h6v6H4zM30 24h6v12H24v-6h6z"/>'), back: svg('0 0 40 40', '<path d="M17 6v9h19v10H17v9L3 20z"/>'), plus: svg('0 0 40 40', '<path d="M16 6h8v10h10v8H24v10h-8V24H6v-8h10z"/>'), minus: svg('0 0 40 40', '<path d="M6 16h28v8H6z"/>'),
   close: svg('0 0 40 40', '<path d="M8 3 20 15 32 3l5 5-12 12 12 12-5 5-12-12L8 37l-5-5 12-12L3 8z"/>'),
 }
 export const icon = (n: string, c = '') => h('i.ico' + (c ? '.' + c : ''), { html: ICON[n] ?? '' })

@@ -13,7 +13,9 @@ A browser game, half open-world chaos, half love letter to a city. The map is no
 
 ## Play
 
-You need [Node.js](https://nodejs.org) 22.12 or later and a computer with a decent graphics chip.
+**In the browser: [orbitaloop.github.io/malparit-bcn](https://orbitaloop.github.io/malparit-bcn/)** (about 60 MB the first time, then the browser keeps the files).
+
+On your own machine, you need [Node.js](https://nodejs.org) 22.12 or later and a computer with a decent graphics chip.
 
 ```bash
 git clone https://github.com/orbitaloop/malparit-bcn.git
@@ -25,7 +27,7 @@ npm run preview -- --port 5200
 
 Then open http://localhost:5200. The game speaks Spanish, Catalan, French and English: it follows the language of your browser (Spanish when it knows none of yours), and you can change it in the settings.
 
-It was developed and tested in Chrome on an Apple Silicon Mac. It also runs in the engine of Safari on the same machine. Phones have touch controls and a light mode, but the game is still heavy for them and nobody has tried it on a real one yet. Firefox, Windows and Linux are untested. Reports are welcome.
+It was developed and tested in Chrome on an Apple Silicon Mac. It also runs in Firefox 161 and in the engine of Safari on the same machine. Phones have touch controls and a light mode, tested in emulation only: the game is still heavy for them, and old phones may close the page. Windows and Linux are untested. Reports are welcome.
 
 ## Controls
 

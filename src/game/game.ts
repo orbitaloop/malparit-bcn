@@ -32,7 +32,7 @@ export class Game implements GameApi {
     this.settings = { ...DEFAULTS }; try { this.chosen = JSON.parse(localStorage.getItem('malparit.settings') ?? '{}') ?? {}; if (!['fr', 'en', 'es', 'ca'].includes(this.chosen.lang as string)) delete this.chosen.lang; Object.assign(this.settings, this.chosen) } catch { /* private mode */ }
     const q = new URLSearchParams(location.search).get('q') as Quality | null; if (q) this.settings.quality = q
     const E = this.engine = new Engine(parent, this.settings.quality), self = this; this.input = new Input(E.renderer.domElement)
-    this.ctx = { scene: E.scene, camera: E.camera, renderer: E.renderer, t: 0, dt: 0, frame: 0, lite: LITE, get quality() { return self.settings.quality }, sun: { dir: E.sky.sunDir, get night() { return E.sky.night } }, get ground() { return self.city.ground }, events: new EventBus(), lit: (m: any) => E.lit(m) } as Ctx
+    this.ctx = { scene: E.scene, camera: E.camera, renderer: E.renderer, t: 0, dt: 0, frame: 0, lite: LITE, get quality() { return self.settings.quality }, sun: { dir: E.sky.sunDir, get night() { return E.sky.night } }, get ground() { return self.city.ground }, events: new EventBus(), lit: (m: any) => E.lit(m) } as Ctx; this.player.assist = LITE ? 1 : 0;
     this.player.setSpec(BIKE_SPECS.patinet); this.input.on(a => this.action(a))
   }
   get ground() { return this.city.ground } get colliders() { return this.city.colliders } get graph() { return this.city.graph } get street() { return this.city.street }
@@ -43,14 +43,14 @@ export class Game implements GameApi {
     this.rider = new Rider(this.ctx, 'dani'); await Promise.all([city.ground.inflate(), bikes, this.rider.ready]);
     // the coast is corrected before monuments and buildings copy the terrain, otherwise a concrete floor covers the beaches
     if (!(new URLSearchParams(location.search).get('no') ?? '').includes('s')) await (await import('../world/streetscape')).Streetscape.prepare(this.ctx, city.ground); P(.42, 'streets'); this.lm = await Landmarks.load(this.ctx); this.landmarks = this.lm.list.filter(l => !l.minor).map(l => ({ id: l.id, name: l.name, x: l.x, z: l.z, radius: l.radius, height: l.height, fact: l.fact })); city.setExclusions(this.lm.excludePolygons); for (const l of this.lm.list) for (const p of l.collide) city.colliders.addPolygon(p); P(.55, 'monuments')
-    this.fx = new Fx(this.ctx); this.cam = new ChaseCamera(this.ctx.camera, city.colliders, (x, z) => city.height(x, z)); this.cam.reduced = this.settings.reducedMotion
+    this.fx = new Fx(this.ctx); this.cam = new ChaseCamera(this.ctx.camera, city); this.cam.reduced = this.settings.reducedMotion
     this.setVehicle('patinet', true); this.player.place(at.x, at.z, at.yaw, city); for (let k = 0; k < 40; k++) city.stream(at.x, at.z, 420, 4); this.ctx.camera.position.copy(this.player.pos); this.ctx.camera.position.y += 3
     this.hook(); this.engine.setHour(this.hour); await this.scenery(P, at); this.title = new TitleFlight(this.ctx.camera, (x, z) => city.ground.terrain(x, z), TITLE); P(.96, 'ready')
   }
   private async scenery(P: (f: number, w: string) => void, at: { x: number; z: number }) {
     const mods: any = { ...import.meta.glob('../world/buildings.ts'), ...import.meta.glob('../world/streetscape.ts') }, no = new URLSearchParams(location.search).get('no') ?? ''
     if (mods['../world/buildings.ts'] && !no.includes('b')) { const { Buildings } = await mods['../world/buildings.ts'](); this.buildings = await Buildings.load(this.ctx, this.city.data, this.city.ground, { exclude: this.lm.excludePolygons, shops: this.street.shops }) } else buildBoxes(this.ctx, this.city.data, at.x, at.z, 1500, (x, z) => this.city.excluded(x, z)); P(.7, 'facades')
-    if (mods['../world/streetscape.ts'] && !no.includes('s')) { const { Streetscape } = await mods['../world/streetscape.ts'](); const s = this.scape = await Streetscape.load(this.ctx, this.city.ground); this.city.solidsFn = (x, z, r, cb) => s.solids(x, z, r, cb); const l = s.lampMap?.(); if (l) { this.engine.globals.uLampMap.value = l.texture ?? l.map ?? l; if (l.box) this.engine.globals.uLampBox.value.copy(l.box) } } P(.82, 'trees')
+    if (mods['../world/streetscape.ts'] && !no.includes('s')) { const { Streetscape } = await mods['../world/streetscape.ts'](); const s = this.scape = await Streetscape.load(this.ctx, this.city.ground); this.city.solidsFn = (x, z, r, cb) => s.solids(x, z, r, cb); this.cam.loose = s.props; const l = s.lampMap?.(); if (l) { this.engine.globals.uLampMap.value = l.texture ?? l.map ?? l; if (l.box) this.engine.globals.uLampBox.value.copy(l.box) } } P(.82, 'trees')
     for (let n = 0; n < 60 && this.city.streamGround(this.ctx, 900, 3); n++) if (n % 6 === 5) await new Promise(r => setTimeout(r)); let done = false, f = .82; const wait = Promise.all([this.buildings?.ready(at.x, at.z, 350), this.scape?.ready?.(at.x, at.z, 250)]).then(() => { done = true }), t0 = performance.now(); while (!done && performance.now() - t0 < 25000) { this.buildings?.update(.016); this.scape?.update(.016); f += (.93 - f) * .02; P(f, 'trees'); await Promise.race([wait, new Promise(r => setTimeout(r, 4))]) } if (!done) console.warn('scenery not complete after 25 s'); P(.93, 'trees')
   }
   private hook() {
@@ -81,6 +81,7 @@ export class Game implements GameApi {
   setSettings(s: Partial<Settings>) { const q = this.settings.quality; Object.assign(this.settings, s); Object.assign(this.chosen, s); if (s.quality && s.quality !== q) this.engine.setQuality(s.quality); if (this.cam) this.cam.reduced = this.settings.reducedMotion; try { localStorage.setItem('malparit.settings', JSON.stringify(this.chosen)) } catch { /* private mode */ } }
   teleport(x: number, z: number, yaw: number) { this.player.place(x, z, yaw, this.city); this.tumble.active = false; this.toBike(.01); this.cam.snap(this.player); for (let k = 0; k < 12; k++) this.city.stream(x, z, 420, 6); this.lastK = '' }
   /** bike upright under the player and rider on it */
+  private lostN = 0
   private toBike(time: number) { const p = this.player, r = this.bike.root; this.ragWalls.clear(this.rider.phys); r.position.copy(p.pos); r.rotation.set(0, p.yaw, 0); r.updateMatrixWorld(true); this.rider.mount(this.bike, { time }) }
   /** back on the nearest street */
   respawn() { const p = this.player.pos, o = this.city.safe(p.x, p.z); if (o.found) this.teleport(o.x, o.z, o.yaw) }
@@ -100,7 +101,7 @@ export class Game implements GameApi {
   }
   private play(dt: number) {
     const p = this.player, x = this.ctx, I = this.input, c = this.city, b = this.bike; this.hour = (this.hour + dt * this.settings.clockSpeed / 60) % 24; c.stream(p.pos.x, p.pos.z, 420, 1)
-    p.step(dt, I, c); if (p.ground !== this.lastK) { if (this.lastK) x.events.emit('groundChange', { from: this.lastK, to: p.ground }); this.lastK = p.ground } this.streetT -= dt; if (this.streetT < 0) { this.streetT = .4; p.street = c.streetAt(p.pos.x, p.pos.z) }
+    p.step(dt, I, c); if (p.ground !== this.lastK) { if (this.lastK) x.events.emit('groundChange', { from: this.lastK, to: p.ground }); this.lastK = p.ground } this.streetT -= dt; if (this.streetT < 0) { this.streetT = .4; p.street = c.streetAt(p.pos.x, p.pos.z); /* inside a building by accident: back to the street */ this.lostN = p.state === 'ride' && c.kind(p.pos.x, p.pos.z) === 'building' && !c.excluded(p.pos.x, p.pos.z) ? this.lostN + 1 : 0; if (this.lostN > 4) { this.lostN = 0; this.respawn() } }
     const s = Math.sin(p.yaw), k = Math.cos(p.yaw), r = b.root
     if (p.state === 'fall') {
       this.fallT += dt; this.tumble.update(dt, c); const T = this.tumble; r.position.copy(T.pos); r.rotation.set(T.pitch, T.yaw, -T.roll); r.position.y += Math.abs(Math.sin(T.roll)) * .12
@@ -123,7 +124,7 @@ export class Game implements GameApi {
 }
 const TITLE: Shot[] = [
   { /* Sagrada Familia, Collserola behind */ a: [820, 95, -1330], b: [730, 105, -1400], la: [360, 60, -1850], lb: [360, 75, -1850], dur: 13, fov: 42, hour: 20.3 },
-  { /* up the Passeig de Gracia */ a: [-242, 7, -357], b: [-358, 5, -505], la: [-420, 13, -566], lb: [-520, 15, -694], dur: 11, fov: 52, hour: 19.3 },
+  { /* up the Passeig de Gracia, above the middle of the road: 9 m from the nearest trunk */ a: [-197, 6.5, -324], b: [-316, 5, -453], la: [-404, 11, -549], lb: [-512, 13, -670], dur: 11, fov: 52, hour: 19.3 },
   { /* Barceloneta beach and the Sail */ a: [2290, 30, 930], b: [2150, 18, 1200], la: [1700, 34, 2050], lb: [1690, 40, 2060], dur: 12, fov: 45, hour: 20.6 },
   { /* harbour, Columbus, the Rambla */ a: [905, 62, 1560], b: [800, 48, 1430], la: [600, 38, 1210], lb: [540, 34, 1110], dur: 12, fov: 46, hour: 20.4 },
   { /* from the palace down to the Placa d'Espanya */ a: [-1395, 40, 2010], b: [-1450, 34, 1900], la: [-1740, 20, 1330], lb: [-1755, 18, 1310], dur: 12, fov: 46, hour: 21.3 },

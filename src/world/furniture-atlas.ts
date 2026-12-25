@@ -1,5 +1,7 @@
 /** Signs, posters and labels of the street furniture, drawn with the canvas at load time. All brands are invented. */
 import * as THREE from 'three'
+import { LITE } from '../core/ctx'
+import { once } from './pictures'
 const S = 2048
 /** pixel rectangles x, y, w, h */
 const R = { ad0: [0, 0, 384, 576], ad1: [384, 0, 384, 576], ad2: [768, 0, 384, 576], ad3: [1152, 0, 384, 576], time: [1536, 0, 256, 384], menu0: [1792, 0, 256, 384], menu1: [1536, 384, 256, 384], menu2: [1792, 384, 256, 384],
@@ -7,7 +9,7 @@ const R = { ad0: [0, 0, 384, 576], ad1: [384, 0, 384, 576], ad2: [768, 0, 384, 5
 export type CellName = keyof typeof R
 export const cell = (n: CellName, inset = 1.5): number[] => { const [x, y, w, h] = R[n]; return [(x + inset) / S, 1 - (y + h - inset) / S, (x + w - inset) / S, 1 - (y + inset) / S] }
 export function drawAtlas() {
-  const c = document.createElement('canvas'); c.width = c.height = S; const g = c.getContext('2d')!; g.fillStyle = '#888'; g.fillRect(0, 0, S, S); let sd = 7; const rnd = () => (sd = (sd * 16807) % 2147483647) / 2147483647
+  const c = document.createElement('canvas'); c.width = c.height = LITE ? S / 2 : S; const g = c.getContext('2d')!; g.scale(c.width / S, c.width / S); g.fillStyle = '#888'; g.fillRect(0, 0, S, S); let sd = 7; const rnd = () => (sd = (sd * 16807) % 2147483647) / 2147483647
   const on = (n: CellName, bg: string, f: (w: number, h: number) => void) => { const [x, y, w, h] = R[n]; g.save(); g.beginPath(); g.rect(x, y, w, h); g.clip(); g.translate(x, y); g.fillStyle = bg; g.fillRect(0, 0, w, h); f(w, h); g.restore() }
   const T = (t: string, x: number, y: number, px: number, col: string, font = 'bold', al: CanvasTextAlign = 'center', mw?: number) => { g.font = `${font} ${px}px "Helvetica Neue", Arial, sans-serif`; g.textAlign = al; g.textBaseline = 'middle'; g.fillStyle = col; g.fillText(t, x, y, mw) }
   const circ = (x: number, y: number, r: number, col: string) => { g.fillStyle = col; g.beginPath(); g.arc(x, y, r, 0, 7); g.fill() }, box = (x: number, y: number, w: number, h: number, col: string, r = 0) => { g.fillStyle = col; g.beginPath(); g.roundRect(x, y, w, h, r); g.fill() }
@@ -35,5 +37,5 @@ export function drawAtlas() {
   const fr = (n: CellName, cols: string[], r0: number) => on(n, '#241a10', (w, h) => { for (let y = 0; y < h + r0; y += r0 * 1.62) for (let x = 0; x < w + r0; x += r0 * 1.8) { const X = x + (rnd() - .5) * 8, Y = y + (rnd() - .5) * 8, q = g.createRadialGradient(X - r0 * .3, Y - r0 * .35, r0 * .1, X, Y, r0), k = cols[Math.floor(rnd() * cols.length)]; q.addColorStop(0, '#fff4d8'); q.addColorStop(.25, k); q.addColorStop(1, '#2a1a0c'); g.fillStyle = q; g.beginPath(); g.arc(X, Y, r0, 0, 7); g.fill() } })
   fr('fruit0', ['#ef8d1f', '#e87f17'], 21); fr('fruit1', ['#cf2a1e', '#c0241c', '#d9421f'], 19); fr('fruit2', ['#8fb339', '#a7c04a', '#d8c33f'], 20)
   on('wick', '#7a5f3c', (w, h) => { for (let y = 0; y < h; y += 16) for (let x = 0; x < w; x += 16) box(x + 1, y + 1, 14, 14, ((x + y) / 16) & 1 ? '#b08a56' : '#8f6d42', 3) }); on('cork', '#c8c9c4', (w, h) => { for (let i = 0; i < 26; i++) box(4 + i * 9.7, 0, 5.4, h, '#a5a7a3'); void w }); on('cart', '#f2c21a', (w, h) => { T('CARTES', w / 2, h / 2 + 4, 50, '#1b3f7a', '900'); void h })
-  const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 4; return t
+  const t = once(new THREE.CanvasTexture(c)); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 4; return t
 }

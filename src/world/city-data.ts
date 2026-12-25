@@ -1,4 +1,5 @@
 /** Reader of public/data/buildings.bin (see docs/DATA.md). */
+import { bin } from '../core/bin'
 export const STREET = 0, COURT = 1, PARTY = 2
 export interface BuildingChunk {
   i: number; j: number; ox: number; oz: number          // chunk centre in game coordinates
@@ -14,7 +15,7 @@ export interface BuildingChunk {
 }
 export class CityData {
   constructor(private buf: ArrayBuffer, readonly CH: number, readonly index: number[][]) {}
-  static async load(base = './data/') { const [m, b] = await Promise.all([fetch(base + 'buildings.json').then(r => r.json()), fetch(base + 'buildings.bin').then(r => r.arrayBuffer())]); return new CityData(b, m.chunk, m.index) }
+  static async load(base = './data/') { const [m, b] = await Promise.all([fetch(base + 'buildings.json').then(r => r.json()), bin(base + 'buildings.bin')]); return new CityData(b, m.chunk, m.index) }
   parse(k: number): BuildingChunk { const [i, j, off] = this.index[k]; return parseChunk(this.buf, off, i, j, this.CH) }
 }
 export function parseChunk(buf: ArrayBuffer, off: number, i: number, j: number, CH: number): BuildingChunk {

@@ -18,19 +18,20 @@ export interface MissionHud {
   steps?: [number, number]; langs?: Lang[]
 }
 export interface Result { def: MissionDef; ok: boolean; reward: number; /** seconds or per cent */ value?: number; isBest: boolean; best?: number }
+/** tilt of the paella from which it spills */ const SPILL = .5
 const G = 9.81, SPEAK: L4 = { fr: 'Sven', en: 'Sven', es: 'Sven', ca: 'Sven' }
 export class Missions {
   readonly defs = MISSIONS; readonly places: Place[]; readonly startAt = new Map<string, Point>(); readonly stopAt = new Map<string, Point[]>()
   /** the mission whose marker the player is standing on */ offer: MissionDef | null = null; run: MissionDef | null = null; step = 0; t = 0; limit = 0; hud: MissionHud | null = null
   /** what must be reached now */ mark: Mark | null = null; /** false = no line: Sven guides */ gps = true
   onSay?: (who: L4, text: L4, at?: { x: number; y: number; z: number } | 'load') => void; onEnd?: (r: Result) => void; onMark?: (m: Mark | null, gps: boolean) => void; onPlace?: (p: Place, found: number, total: number) => void
-  private lv = 1; private tx = 0; private ty = 0; private vx = 0; private vy = 0; private lastV = 0; private ax = 0; private legT = 0; private legL = 1; private heard = new Set<Lang>(); private sayT = 0; private sayN = 0; private ring = false; private dismissed: string | null = null; private placeT = 0; private route = ''; private hot = 0; private wasAir = false; /** sights shown to Sven on this ride, found before or not */ private shown = new Set<string>()
+  private lv = 1; private tx = 0; private ty = 0; private vx = 0; private vy = 0; private lastV = 0; private ax = 0; private legT = 0; private legL = 1; private heard = new Set<Lang>(); private sayT = 0; private sayN = 0; private ring = false; private knock = 0; private knockT = -9; private dismissed: string | null = null; private placeT = 0; private route = ''; private hot = 0; private wasAir = false; /** sights shown to Sven on this ride, found before or not */ private shown = new Set<string>()
   thief: Thief | null = null; readonly ghost: Ghost; readonly net: Net
   constructor(private game: Game, private save: Save, private score: Score) {
     this.net = new Net(game); this.places = buildPlaces(game.landmarks); for (const p of this.places) { const d = this.net.snap(p.x, p.z).d; if (d > p.r - 12) p.r = Math.min(170, d + 12) } /* seen from the nearest street at the latest */ this.ghost = new Ghost(game, save); const ev = game.ctx.events
     for (const d of MISSIONS) { this.startAt.set(d.id, this.resolve(d.start)); this.stopAt.set(d.id, d.stops.map(s => this.resolve(s))) }
     ev.on('insult', e => { const l = getInsult(e.insultId)?.lang; if (this.run?.id === 'hunt' && l && !this.heard.has(l)) { this.heard.add(l); this.next(this.heard.size) } })
-    ev.on('crash', e => this.shock(e.cause === 'water' ? 1 : .3 + Math.min(.3, e.speed * .02), true)); ev.on('propHit', e => { if (e.kind === 'kerb') this.shock(Math.max(0, e.speed - 2.5) * .012, false); else if (e.kind === 'scrape') this.shock(e.speed * .02, false) })
+    ev.on('crash', e => this.shock(e.cause === 'water' ? 1 : .2 + Math.min(.2, e.speed * .015), true)); ev.on('propHit', e => { if (e.kind === 'kerb') this.shock(Math.max(0, e.speed - 3) * .0055, false); else if (e.kind === 'scrape') this.shock(e.speed * .02, false) })
     ev.on('bell', () => { this.ring = true })
   }
   // ---- places on the real map
@@ -49,9 +50,10 @@ export class Missions {
     const d = MISSIONS.find(m => m.id === id); if (!d) return false; if (this.run) this.finish(false, true); const g = this.game, s = this.startAt.get(id)!; if (g.player.state !== 'ride' && !teleport) return false
     if (d.vehicle && g.player.kind !== d.vehicle) g.setVehicle(d.vehicle); else if (id === 'thief' && g.player.kind === 'cargo') g.setVehicle('ebike'); if (d.load) g.setLoad(d.load)
     if (teleport) { const f = this.stopAt.get(id)![0]; let yaw = s.yaw; if (f) { const r = this.net.route(s.x, s.z, f.x, f.z); for (let k = 2; k < r.length; k += 2) if (Math.hypot(r[k] - s.x, r[k + 1] - s.z) > 6) { yaw = Math.atan2(r[k] - s.x, r[k + 1] - s.z); break } } g.teleport(s.x, s.z, yaw) }
-    this.run = d; this.step = 0; this.t = 0; this.limit = 0; this.lv = 1; this.tx = this.ty = this.vx = this.vy = 0; this.heard.clear(); this.shown.clear(); this.gps = id !== 'tourist'; this.sayT = 6; this.sayN = Math.floor(Math.random() * SVEN.length); this.offer = null; this.ring = false; this.lastV = g.player.speed; this.route = `${Math.round(s.x)},${Math.round(s.z)}`; this.save.data.missions[id] ??= { wins: 0, tries: 0 }; this.save.data.missions[id].tries++; this.save.touch()
+    this.run = d; this.step = 0; this.t = 0; this.limit = 0; this.knockT = -9; this.lv = 1; this.tx = this.ty = this.vx = this.vy = 0; this.heard.clear(); this.shown.clear(); this.gps = id !== 'tourist'; this.sayT = 6; this.sayN = Math.floor(Math.random() * SVEN.length); this.offer = null; this.ring = false; this.lastV = g.player.speed; this.route = `${Math.round(s.x)},${Math.round(s.z)}`; this.save.data.missions[id] ??= { wins: 0, tries: 0 }; this.save.data.missions[id].tries++; this.save.touch()
     const L = d.stops.length && id !== 'thief' ? this.dist(g.player.pos, this.stopAt.get(id)![0]) + this.length(id) - this.dist(s, this.stopAt.get(id)![0]) : 0
-    if (id === 'paella') this.limit = L / 4 + 45; if (id === 'keys') this.limit = L / 5.6 + 14; if (id === 'roses') this.limit = L / 4.9 + 40; if (id === 'hunt') this.limit = 300; if (id === 'descent') { this.limit = L / 7.2 + 20; this.ghost.start(this.route) }
+    // time for somebody on his first day, falls and wrong turns included (measured with tools/scen/jobs.js). Who is fast earns more: see finish()
+    if (id === 'paella') this.limit = L / 4 + 45; if (id === 'keys') this.limit = L / 3.3 + 60; if (id === 'roses') this.limit = L / 4.5 + 60; if (id === 'hunt') this.limit = 420; if (id === 'descent') { this.limit = L / 6 + 45; this.ghost.start(this.route) }
     if (id === 'thief') { const st = this.stopAt.get(id)!; this.thief = new Thief(g, s, st, this.net); this.thief.onHit = (n, x, y, z) => { this.onSay?.(d.client && { fr: 'Le voleur', en: 'The thief', es: 'El ladrón', ca: 'El lladre' }, THIEF[Math.min(n - 1, THIEF.length - 1)], { x, y, z }); if (n < 3) this.next(n) } }
     g.ctx.events.emit('missionStart', { id }); this.aim(); this.refresh(); return true
   }
@@ -60,13 +62,13 @@ export class Missions {
   private aim() {
     const d = this.run!, st = this.stopAt.get(d.id)!, g = this.game; this.legT = 0; let m: Mark | null = null
     if (d.id === 'tour') { let b = 1e9; for (const p of this.places) if (!this.save.data.places[p.id]) { const q = Math.hypot(p.x - g.player.pos.x, p.z - g.player.pos.z); if (q < b) { b = q; m = { x: p.x, z: p.z, icon: 'star', label: p.name, r: p.r } } } }
-    else if (d.id !== 'thief' && st[this.step]) { const s = d.stops[this.step], p = st[this.step]; m = { x: p.x, z: p.z, icon: d.id === 'descent' ? 'flag' : d.icon, label: s.label, r: d.id === 'tourist' ? 95 : d.id === 'keys' || d.id === 'descent' ? 9 : 7 }; if (d.id === 'butane') { this.legL = this.dist(g.player.pos, p) / 4.3 + 16; this.hot = 0 } }
+    else if (d.id !== 'thief' && st[this.step]) { const s = d.stops[this.step], p = st[this.step]; m = { x: p.x, z: p.z, icon: d.id === 'descent' ? 'flag' : d.icon, label: s.label, r: d.id === 'tourist' ? 95 : d.id === 'keys' || d.id === 'descent' ? 9 : 7 }; if (d.id === 'butane') { this.legL = this.dist(g.player.pos, p) / 3.4 + 40; this.hot = 0 } }
     this.mark = m; this.onMark?.(m, this.gps)
   }
   private next(n: number) { this.game.ctx.events.emit('missionStep', { id: this.run!.id, step: n }) }
   private shock(k: number, fall: boolean) {
-    const d = this.run; if (!d) return; if (d.id === 'paella') { this.lv = Math.max(0, this.lv - k); const a = Math.random() * 6.28; this.vx += Math.cos(a) * k * 9; this.vy += Math.sin(a) * k * 9 }
-    if (d.id === 'roses') this.lv = Math.max(0, this.lv - k * .7); if (d.id === 'tourist' && (fall || k > .1)) { this.lv = Math.max(0, this.lv - k * .5); if (this.sayT < 7) { this.sayT = 9; this.onSay?.(SPEAK, SVEN_OUCH[Math.floor(Math.random() * SVEN_OUCH.length)], 'load') } }
+    const d = this.run; if (!d) return; /* a wall that one rubs along, a kerb climbed by two wheels: one knock, of the size of the strongest */ if (!fall) { if (this.t - this.knockT < .5) { const more = k - this.knock; if (more <= 0) return; this.knock = k; k = more } else { this.knockT = this.t; this.knock = k } } if (d.id === 'paella') { this.lv = Math.max(0, this.lv - k); const a = Math.random() * 6.28; this.vx += Math.cos(a) * k * 9; this.vy += Math.sin(a) * k * 9 }
+    if (d.id === 'roses') this.lv = Math.max(0, this.lv - k * (fall ? .38 : .22)); if (d.id === 'tourist' && (fall || k > .1)) { this.lv = Math.max(0, this.lv - k * .35); if (this.sayT < 7) { this.sayT = 9; this.onSay?.(SPEAK, SVEN_OUCH[Math.floor(Math.random() * SVEN_OUCH.length)], 'load') } }
   }
   private clean() { this.thief?.dispose(); this.thief = null; this.ghost.stop(); this.hud = null; this.mark = null; this.limit = 0; if (this.game.load !== 'none') this.game.setLoad('none'); this.onMark?.(null, true) }
   private finish(ok: boolean, silent = false) {
@@ -82,9 +84,9 @@ export class Missions {
     if ((this.placeT -= dt) < 0) { this.placeT = .3; this.discover(x, z) }
     if (!this.run) { let o: MissionDef | null = null; for (const d of MISSIONS) { const s = this.startAt.get(d.id)!, q = Math.hypot(s.x - x, s.z - z); if (s.ok && q < 5.5) o = d; if (d.id === this.dismissed && q > 14) this.dismissed = null } this.offer = o && o.id !== this.dismissed ? o : null; this.ring = false; return }
     this.t += dt; this.legT += dt; this.sayT -= dt; const d = this.run, id = d.id, m = this.mark, dist = m ? Math.hypot(m.x - x, m.z - z) : 1e9
-    if (id === 'paella') { this.slosh(dt); if (this.lv < .22) return this.finish(false) }
-    if (id === 'roses') { if (p.kmh > 24) this.lv = Math.max(0, this.lv - dt * .006 * (p.kmh - 24)); if (this.lv < .15) return this.finish(false) }
-    if (id === 'tourist') { this.lv = Math.max(0, this.lv - dt / 620 - (p.kmh < 4 ? dt / 170 : 0) - Math.max(0, p.kmh - 30) * dt / 2200); if (this.sayT < 0 && p.state === 'ride') { this.sayT = 17 + Math.random() * 9; this.onSay?.(SPEAK, SVEN[this.sayN++ % SVEN.length], 'load') } if (this.lv <= 0) return this.finish(false) }
+    if (id === 'paella') { this.slosh(dt); if (this.lv < .04) return this.finish(false) }
+    if (id === 'roses') { /* the cargo bike cruises at 25: only a sprint or a descent blows the petals away */ if (p.kmh > 27) this.lv = Math.max(0, this.lv - dt * .006 * (p.kmh - 27)); if (this.lv < .04) return this.finish(false) }
+    if (id === 'tourist') { this.lv = Math.max(0, this.lv - dt / 900 - (p.kmh < 4 ? dt / 320 : 0) - Math.max(0, p.kmh - 30) * dt / 2200); if (this.sayT < 0 && p.state === 'ride') { this.sayT = 17 + Math.random() * 9; this.onSay?.(SPEAK, SVEN[this.sayN++ % SVEN.length], 'load') } if (this.lv <= 0) return this.finish(false) }
     if (id === 'thief') { const T = this.thief!; T.update(dt); this.limit = 0; if (T.state === 'down') { if (T.downT > 1.3) return this.finish(true) } else if (T.state === 'gone') return this.finish(false); const q = this.mark ??= { x: 0, z: 0, icon: 'phone', label: d.title, r: 0 }; q.x = T.pos.x; q.z = T.pos.z }
     if (id === 'descent') this.ghost.update(this.t)
     if (id === 'hunt' && this.heard.size >= 5) return this.finish(true)
@@ -100,7 +102,7 @@ export class Missions {
   /** the paella is a pendulum: it follows the sideways and forward accelerations, late and too far */
   private slosh(dt: number) {
     const p = this.game.player, v = p.speed, ay = Math.max(-9, Math.min(9, (v - this.lastV) / Math.max(dt, .004))); this.lastV = v; this.ax += (ay - this.ax) * Math.min(1, dt * 8); const lat = p.state === 'ride' ? v * p.yawRate : 0, w = 5.2, c = 2.1; if (p.airborne) this.wasAir = true; else if (this.wasAir) { this.wasAir = false; this.vy += 1.5; this.lv = Math.max(0, this.lv - .02) }
-    this.vx += ((lat / G) * 1.25 * w * w - this.tx * w * w - this.vx * c) * dt; this.vy += ((this.ax / G) * w * w - this.ty * w * w - this.vy * c) * dt; this.tx += this.vx * dt; this.ty += this.vy * dt; const a = Math.hypot(this.tx, this.ty), over = a - .46; if (over > 0) this.lv = Math.max(0, this.lv - over * .34 * dt)
+    this.vx += ((lat / G) * w * w - this.tx * w * w - this.vx * c) * dt; this.vy += ((this.ax / G) * w * w - this.ty * w * w - this.vy * c) * dt; this.tx += this.vx * dt; this.ty += this.vy * dt; const a = Math.hypot(this.tx, this.ty), over = a - SPILL; if (over > 0) this.lv = Math.max(0, this.lv - over * .09 * dt)
   }
   private discover(x: number, z: number) {
     const got = this.save.data.places; if (this.run?.id === 'tourist') for (const p of this.places) if (!this.shown.has(p.id) && Math.hypot(p.x - x, p.z - z) < p.r) { this.shown.add(p.id); this.lv = Math.min(1, this.lv + .12); this.sayT = 12; this.onSay?.(SPEAK, SVEN_PHOTO, 'load'); break }
@@ -109,7 +111,7 @@ export class Missions {
   private refresh() {
     const d = this.run!, id = d.id, h: MissionHud = this.hud ??= { goal: GOAL[id] }; h.goal = GOAL[id === 'butane' && this.hot ? 'butaneRing' : id]; h.place = this.gps ? this.mark?.label : undefined; h.time = undefined; h.up = false; h.steps = undefined; h.gauge = undefined; const left = this.limit - this.t, pc = Math.round(this.lv * 100)
     if (id === 'descent') { h.time = this.t; h.up = true; h.hurry = left < 20 } else if (this.limit) { h.time = left; h.hurry = left < 20 }
-    if (id === 'paella') h.gauge = { kind: 'paella', label: GAUGE.paella, v: this.lv, text: pct(pc), tx: this.tx, ty: this.ty, bad: Math.hypot(this.tx, this.ty) > .46 }
+    if (id === 'paella') h.gauge = { kind: 'paella', label: GAUGE.paella, v: this.lv, text: pct(pc), tx: this.tx, ty: this.ty, bad: Math.hypot(this.tx, this.ty) > SPILL }
     if (id === 'butane') { const k = Math.min(1, this.legT / this.legL), T = 39 - 25 * Math.pow(k, 1.15); h.gauge = { kind: 'shower', label: GAUGE.shower, v: 1 - k, text: Math.round(T) + ' °C', bad: k > .72 }; h.steps = [this.step, 3] }
     if (id === 'tourist') h.gauge = { kind: 'patience', label: GAUGE.patience, v: this.lv, text: pct(pc), bad: this.lv < .3 }
     if (id === 'roses') { h.gauge = { kind: 'petals', label: GAUGE.petals, v: this.lv, text: String(Math.round(this.lv * 60)), bad: this.lv < .35 }; h.steps = [this.step, 3] }

@@ -9,7 +9,7 @@ import { GroundFloor, type Slot } from './facade-ground'
 import { frontOf, ANY, PHARM, poshKind } from './facade-shops'
 import { rng } from '../core/rng'
 export interface TerrainGrid { x0: number; y0: number; cell: number; nx: number; ny: number; scale: number; zero: number }
-export interface InitMsg { t: 'init'; buf: ArrayBuffer; index: number[][]; CH: number; terrain: TerrainGrid; H: Uint16Array; exclude: [number, number][][]; shops: [number, number, string, number][]; cut: CutMeta; streets?: { names: string[]; seg: Float32Array }; graphUrl?: string }
+export interface InitMsg { t: 'init'; /** parsed chunks kept */ keep: number; index: number[][]; CH: number; terrain: TerrainGrid; H: Uint16Array; exclude: [number, number][][]; shops: [number, number, string, number][]; cut: CutMeta; streets?: { names: string[]; seg: Float32Array }; graphUrl?: string }
 /** street axes as flat segments [x0, z0, x1, z1, name index] */
 export function streetNames(gr: { edges: any[]; names: string[] }) { const o: number[] = []; for (const e of gr.edges) if (gr.names[e[5]]) for (let k = 0; k + 3 < e[6].length; k += 2) o.push(e[6][k], e[6][k + 1], e[6][k + 2], e[6][k + 3], e[5]); return { names: gr.names, seg: new Float32Array(o) } }
 export interface Built { main?: Packed; cut?: Packed; ranges?: number[]; cutRanges?: number[]; y?: number }
@@ -42,9 +42,11 @@ export class FacadeBuilder {
     const a = H[k], b = H[k + 1], c = H[k + T.nx], d = H[k + T.nx + 1]; return ((u >= v ? a + (b - a) * u + (d - b) * v : a + (d - c) * u + (c - a) * v) - T.zero) / T.scale
   }
   private excluded(x: number, z: number) { const E = this.m.exclude; for (let k = 0; k < E.length; k++) { const b = this.exBox[k]; if (x > b[0] && x < b[2] && z > b[1] && z < b[3] && inside(E[k], x, z)) return true } return false }
+  /** bytes of the next chunk, cut out of buildings.bin: the workers do not keep a copy of the city each */
+  raw?: ArrayBuffer
   chunk(k: number): Chunk {
     const hit = this.cache.get(k); if (hit) { this.cache.delete(k); this.cache.set(k, hit); return hit }
-    const [i, j, off] = this.m.index[k], C = this.m.CH, c = Object.assign(parseChunk(this.m.buf, off, i, j, C), { skip: new Uint8Array(0), walls: [] as Wall[], y: 0 }) as Chunk; c.skip = new Uint8Array(c.n); c.y = Math.round(this.terrain(c.ox, c.oz))
+    const [i, j] = this.m.index[k], C = this.m.CH, c = Object.assign(parseChunk(this.raw!, 0, i, j, C), { skip: new Uint8Array(0), walls: [] as Wall[], y: 0 }) as Chunk; c.skip = new Uint8Array(c.n); c.y = Math.round(this.terrain(c.ox, c.oz))
     for (let p = 0; p < c.n; p++) { const o = c.ringOff[c.ringStart[p]], l = c.ringLen[c.ringStart[p]]; let x = 0, z = 0; for (let q = 0; q < l; q++) { x += c.verts[2 * (o + q)]; z += c.verts[2 * (o + q) + 1] } if (this.m.exclude.length && this.excluded(c.ox + x / l, c.oz + z / l)) c.skip[p] = 1 }
     const posh = new Set<number>(); if (this.m.streets) for (let w = 0; w < c.nw; w++) if (c.wallType[w] === STREET && c.wallBase[w] < -1e8 && !posh.has(c.parcel[c.wallPart[w]])) { const [ax, az, bx, bz] = c.wall.subarray(w * 4, w * 4 + 4), l = Math.hypot(bx - ax, bz - az); if (l > 3 && AVENUES.test(this.streetAt(c.ox + (ax + bx) / 2 - (bz - az) / l * 6, c.oz + (az + bz) / 2 + (bx - ax) / l * 6))) posh.add(c.parcel[c.wallPart[w]]) }
     const looks = new Map<number, Look>(), s = C / TILES, ends = new Map<number, number[]>(), ek = (x: number, z: number) => Math.round(x * 4) * 65536 + Math.round(z * 4)
@@ -59,7 +61,7 @@ export class FacadeBuilder {
     for (const v of ends.values()) for (const a of v) for (const b of v) if (a !== b) { const A = c.walls[a], Q = c.walls[b]; if (A.tx * Q.tx + A.tz * Q.tz < .92) { if (Math.hypot(A.ax - Q.ax - Q.tx * Q.L, A.az - Q.az - Q.tz * Q.L) < .5) A.endL = true; else A.endR = true } if (A.tx * Q.tx + A.tz * Q.tz < .92 && A.L > 3.5 && Q.L > 5) { if (Math.hypot(A.ax - Q.ax - Q.tx * Q.L, A.az - Q.az - Q.tz * Q.L) < .5) { if (Q.tx * A.tz - Q.tz * A.tx < 0) A.cornerL = true } else if (A.tx * Q.tz - A.tz * Q.tx < 0) A.cornerR = true } }
     // real shops: nearest street wall
     for (let a = -1; a <= 1; a++) for (let b = -1; b <= 1; b++) for (const n of this.shopGrid.get((i + a) + ',' + (j + b)) ?? []) { const [sx, sz, kind, ter] = this.m.shops[n], x = sx - c.ox, z = sz - c.oz; if (Math.abs(x) > C / 2 + 14 || Math.abs(z) > C / 2 + 14) continue; let bd = 13, bw: Wall | undefined, bt = 0; for (const w of c.walls) if (w.type === STREET && w.ground && w.L > 1.8) { const t = Math.max(.6, Math.min(w.L - .6, (x - w.ax) * w.tx + (z - w.az) * w.tz)), d = Math.hypot(x - w.ax - w.tx * t, z - w.az - w.tz * t); if (d < bd) { bd = d; bw = w; bt = t } } if (bw) bw.shops.push([bt, kind, !!ter]) }
-    this.cache.set(k, c); if (this.cache.size > 24) this.cache.delete(this.cache.keys().next().value!); return c
+    this.cache.set(k, c); if (this.cache.size > this.m.keep) this.cache.delete(this.cache.keys().next().value!); return c
   }
   // ---------------------------------------------------------------- layout shared by all levels of detail
   bays(w: Wall) { return w.L < 1.7 ? 0 : Math.max(1, Math.round(w.L / w.look.bay)) }
@@ -182,17 +184,18 @@ export class FacadeBuilder {
   private tank(m: MeshOut, r: Rnd) { const N = 10, R0 = .55, H = 1.25; m.set(M.CONCRETE, r() < .5 ? WHITE : col(0x9fb3b8)); let a = -1, b = -1, t = -1; const o = m.v(0, H + .5 + .12, 0, 0, 1, 0, 0, 0); for (let i = 0; i <= N; i++) { const q = i / N * 6.2832, x = Math.cos(q), z = Math.sin(q), A = m.v(x * R0, .5, z * R0, x, 0, z, q * R0, 0), B2 = m.v(x * R0, .5 + H, z * R0, x, 0, z, q * R0, H), T2 = m.v(x * R0, .5 + H, z * R0, 0, 1, 0, x, z); if (i) { m.q4(A, a, b, B2); m.tri(o, T2, t) } a = A; b = B2; t = T2 } m.set(M.CONCRETE, CONC); m.box(-.5, 0, -.5, .5, .5, .5, L | R | F | K) }
   private ring(c: Chunk, p: number) { const o = c.ringOff[c.ringStart[p]], l = c.ringLen[c.ringStart[p]]; if (l < 3) return null; const poly: [number, number][] = []; let a = 0, x0 = 1e9, z0 = 1e9, x1 = -1e9, z1 = -1e9, best = 0, ux = 1, uz = 0; for (let q = 0; q < l; q++) { const x = c.verts[2 * (o + q)], z = c.verts[2 * (o + q) + 1], e = (q + 1) % l, X = c.verts[2 * (o + e)], Z = c.verts[2 * (o + e) + 1]; poly.push([x, z]); a += x * Z - X * z; x0 = Math.min(x0, x); x1 = Math.max(x1, x); z0 = Math.min(z0, z); z1 = Math.max(z1, z); const d = Math.hypot(X - x, Z - z); if (d > best) { best = d; ux = (X - x) / d; uz = (Z - z) / d } } return { poly, area: Math.abs(a) / 2, x0, z0, x1, z1, ux, uz } }
   // ---------------------------------------------------------------- shell: the whole city
-  /** lite: without the parapets and the details of the roofs, for the far city */
-  shell(k: number, lite = false): Built {
+  /** lite 1: without the parapets and the details of the roofs, for the far city. 2: also without the walls of the courtyards, one picture per street wall, for the far city on a phone */
+  shell(k: number, lite = 0): Built {
     const c = this.chunk(k), m = new MeshOut(SHELL_Q, 16384), ranges = [0]
     for (const w of c.walls) {
-      if (w.type === STREET && w.ground || lite && (w.L < .6 || w.top - w.base - Math.max(0, w.y0 - w.base) < .7)) continue; this.place({ m }, c, w, 0, 0, c.y); const l = w.look, d = l.d, t = w.top - w.base, b = w.y0 - w.base, H = t - b, ph = this.pitched(c, w.p) ? 0 : .8, nb = w.L < 1.5 ? 0 : Math.max(1, Math.round(w.L / l.bay))
+      if (w.type === STREET && w.ground || lite > 1 && (w.type === COURT || w.L < 2 || w.top - w.base - Math.max(0, w.y0 - w.base) < 3) || lite && (w.L < .6 || w.top - w.base - Math.max(0, w.y0 - w.base) < .7)) continue; this.place({ m }, c, w, 0, 0, c.y); const l = w.look, d = l.d, t = w.top - w.base, b = w.y0 - w.base, H = t - b, ph = this.pitched(c, w.p) ? 0 : .8, nb = w.L < 1.5 ? 0 : Math.max(1, Math.round(w.L / l.bay))
       if (w.type === PARTY || !nb || w.style === 8 && (w.n < 2 || h8(w.seed, 35) < .5)) { const q = h8(w.seed, 36), mural = w.type === PARTY && w.L > 7 && H > 7 && h8(w.seed, 38) < .07; m.a = Math.round((.4 + .6 * l.age) * 255); m.set(mural ? S.MURAL : q < .45 ? M.PARTY : q < .72 ? M.STUCCO : q < .84 ? M.BRICK : q < .90 ? M.CORRU : M.CONCRETE, q < .45 || q >= .72 && q < .84 ? NEUT : PARTYC[(h8(w.seed, 37) * 6) | 0]); m.rect(0, b, w.L, t + ph); m.a = 0; continue }
       const v0 = (b - l.gfh) / l.fh + 1000, first = w.ground ? 0 : 1, back = w.style <= 2 && first === 0 || w.style === 8; void v0
       const lay = back ? FAR_COURT + (h8(w.seed, 39) * 6 | 0) : d.id * FAR_ROLES + 1, v1 = (t - l.gfh) / l.fh, vb = (b - l.gfh) / l.fh, fl = Math.floor(vb); this.far(m, 0, w.L, b, t, 0, nb, vb - fl, v1 - fl, lay, back ? mul(PARTYC[(h8(w.seed, 37) * 6) | 0], .95) : l.wall, w.seed & 1, back ? 0 : BLINDS.indexOf(l.blind)); if (ph && !lite) { m.set(back ? M.STUCCO : d.wall, back ? mul(PARTYC[(h8(w.seed, 37) * 6) | 0], .95) : l.wall); m.rect(0, t, w.L, t + ph) }
     }
-    this.roofs(c, m, lite); this.under(c, m, lite ? 5 : 1); ranges.push(m.ni)
-    for (let t = 0; t < TILES * TILES; t++) { for (const w of c.walls) if (w.tile === t && w.type === STREET && w.ground) { this.place({ m }, c, w, 0, 0, c.y); const l = w.look, d = l.d, nb = this.bays(w), T1 = l.gfh + (w.n - 1) * l.fh, b = w.y0 - w.base; if (!nb) { m.set(d.wall, l.wall); m.rect(0, b, w.L, T1 + .95); continue }
+    this.roofs(c, m, lite); this.under(c, m, lite > 1 ? 8 : lite ? 5 : 1); ranges.push(m.ni)
+    for (let t = 0; t < TILES * TILES; t++) { for (const w of c.walls) if (w.tile === t && w.type === STREET && w.ground) { this.place({ m }, c, w, 0, 0, c.y); const l = w.look, d = l.d, nb = this.bays(w), T1 = l.gfh + (w.n - 1) * l.fh, b = w.y0 - w.base; if (!nb) { if (lite > 1 && w.L < 1) continue; m.set(d.wall, l.wall); m.rect(0, b, w.L, T1 + .95); continue }
+      if (lite > 1) { this.far(m, 0, w.L, b, T1, 0, nb, (b - l.gfh) / l.fh + 1, w.n, d.id * FAR_ROLES + (this.spans(w, 2, nb).length ? 0 : 1), l.wall, w.seed & 1, BLINDS.indexOf(l.blind)); continue }
       const ng = Math.max(1, Math.round(w.L / 3.75)), gy = m.gy, gt = Math.min(l.gfh, T1); this.far(m, 0, w.L, b, gt, 0, ng, (b - gy) / (gt - gy) + 1, 2, FAR_GF, l.gf, 2 | (w.seed & 1)); if (w.n > 1) this.far(m, 0, w.L, l.gfh, T1, 0, nb, 0, w.n - 1, d.id * FAR_ROLES + (this.spans(w, 2, nb).length ? 0 : 1), l.wall, w.seed & 1, BLINDS.indexOf(l.blind)); if (!lite) { m.set(d.wall, l.wall); m.rect(0, T1, w.L, T1 + .95) } } ranges.push(m.ni) }
     return { main: m.pack(), ranges, y: c.y }
   }
@@ -205,7 +208,7 @@ export class FacadeBuilder {
     for (let j = 0; j <= n; j++) for (let i = 0; i <= n; i++) { const x = (i / n - .5) * C, z = (j / n - .5) * C, h = this.terrain(c.ox + x, c.oz + z), y = (h < 1 ? -6.2 : h - low) - c.y; m.gy = y; I.push(m.v(x, y, z, 0, 1, 0, x, z, .6)) }
     for (let j = 0; j < n; j++) for (let i = 0; i < n; i++) { const k = j * (n + 1) + i; m.q4(I[k + 1], I[k], I[k + n + 1], I[k + n + 2]) }
   }
-  private roofs(c: Chunk, m: MeshOut, lite: boolean) {
+  private roofs(c: Chunk, m: MeshOut, lite: number) {
     for (let p = 0; p < c.n; p++) {
       if (c.skip[p]) continue; const s = c.style[p], seed = c.parcel[p], y = c.top[p] - c.y, q = h8(seed, 45); m.frame(0, 0, 0, 1, 0); m.gy = y - 20; m.skyH = 0; m.seed = seed & 255
       if (this.pitched(c, p)) { const o = c.ringOff[c.ringStart[p]], V: number[][] = []; for (let i = 0; i < 4; i++) V.push([c.verts[2 * (o + i)], c.verts[2 * (o + i) + 1]]); this.gable(m, V, y, s === 7 ? M.CORRU : M.TEULA); continue }
@@ -214,7 +217,7 @@ export class FacadeBuilder {
       const t = earcut(v, h), s0 = m.n; for (let i = 0; i < v.length; i += 2) m.v(v[i], y, v[i + 1], 0, 1, 0, v[i], v[i + 1]); for (let i = 0; i < t.length; i += 3) m.tri(s0 + t[i], s0 + t[i + 2], s0 + t[i + 1])
       if (!lite && h.length) { m.set(M.CONCRETE, col(0x8f8a80)); for (let r = 1; r < c.ringCount[p]; r++) { const o = c.ringOff[c.ringStart[p] + r], l = c.ringLen[c.ringStart[p] + r], P: number[] = []; for (let i = 0; i < l; i++) P.push(c.verts[2 * (o + i)], c.verts[2 * (o + i) + 1]); const e = earcut(P), b0 = m.n, yb = c.base[p] - c.y + .02; for (let i = 0; i < P.length; i += 2) m.v(P[i], yb, P[i + 1], 0, 1, 0, P[i], P[i + 1], .5); for (let i = 0; i < e.length; i += 3) m.tri(b0 + e[i], b0 + e[i + 2], b0 + e[i + 1]) } }
       // stair box of the roof terrace
-      if (c.floors[p] >= (lite ? 6 : 3) && s !== 7) { const P = this.ring(c, p); if (P && P.area > 85) { const r = rng(seed * 17 + p); for (let i = 0; i < 8; i++) { const x = P.x0 + (P.x1 - P.x0) * r(), z = P.z0 + (P.z1 - P.z0) * r(), W = 3.4, D = 2.6, { ux, uz } = P; if (inside(P.poly, x, z) && inside(P.poly, x + ux * W, z + uz * W) && inside(P.poly, x - uz * D, z + ux * D) && inside(P.poly, x + ux * W - uz * D, z + uz * W + ux * D)) { m.frame(x, y, z, ux, uz); m.gy = -20; const l = lookOf(s, seed, c.year[p]); m.set(M.STUCCO, mul(l.wall, .95)); m.box(0, 0, 0, W, 2.5, D, F | K | L | R | (lite ? T : 0)); if (lite) break; m.set(M.RASILLA, NEUT); m.box(-.12, 2.5, -.12, W + .12, 2.62, D + .12, F | K | L | R | T | B); m.set(M.METAL, col(0x7d8a7a)); m.rect(.5, .05, 1.35, 2.05, D + .02); break } } } }
+      if (lite < 2 && c.floors[p] >= (lite ? 6 : 3) && s !== 7) { const P = this.ring(c, p); if (P && P.area > 85) { const r = rng(seed * 17 + p); for (let i = 0; i < 8; i++) { const x = P.x0 + (P.x1 - P.x0) * r(), z = P.z0 + (P.z1 - P.z0) * r(), W = 3.4, D = 2.6, { ux, uz } = P; if (inside(P.poly, x, z) && inside(P.poly, x + ux * W, z + uz * W) && inside(P.poly, x - uz * D, z + ux * D) && inside(P.poly, x + ux * W - uz * D, z + uz * W + ux * D)) { m.frame(x, y, z, ux, uz); m.gy = -20; const l = lookOf(s, seed, c.year[p]); m.set(M.STUCCO, mul(l.wall, .95)); m.box(0, 0, 0, W, 2.5, D, F | K | L | R | (lite ? T : 0)); if (lite) break; m.set(M.RASILLA, NEUT); m.box(-.12, 2.5, -.12, W + .12, 2.62, D + .12, F | K | L | R | T | B); m.set(M.METAL, col(0x7d8a7a)); m.rect(.5, .05, 1.35, 2.05, D + .02); break } } } }
     }
   }
   private gable(m: MeshOut, V: number[][], y: number, layer: number) {

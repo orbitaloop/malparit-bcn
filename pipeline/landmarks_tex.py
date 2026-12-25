@@ -179,9 +179,9 @@ c = np.array([rgb(170, 132, 96), rgb(188, 156, 118), rgb(150, 122, 98), rgb(198,
 put("rubble", mix(col(rgb(150, 138, 120), G(183, .2)), c * (.8 + .4 * r.random(nc)[ci])[..., None] * G(184, .25)[..., None], j), sm(0, .035, bd) * .9 + fbm(185, .9, 6) * .3, 24, .93)
 fx, fy = (X * 2) % 1, (Y * 5) % 1; pn = sm(.08, .14, np.minimum(np.minimum(fx, 1 - fx), np.minimum(fy, 1 - fy) * .8)); leafs = sm(.006, .012, np.abs(X - .5))
 put("door", col(rgb(112, 82, 58), .7 + .3 * pn, .3 + .7 * leafs, G(191, .1), 1 + (fbm(192, .8, 2, 200, 8, 1) - .5) * .5), pn * .5 + leafs * .5, 12, .6)
-# --- lettering of the towers (fonts under the SIL Open Font License, cached in raw/fonts-ofl)
+# --- lettering of the towers (fonts under the SIL Open Font License, in pipeline/fonts)
 def ofl(name, size, wght=700):
-    f = ImageFont.truetype(str(ROOT / f"raw/fonts-ofl/{name}.ttf"), size)
+    f = ImageFont.truetype(str(ROOT / f"pipeline/fonts/{name}.ttf"), size)
     try: f.set_variation_by_axes([wght if a["name"] in (b"Weight", "Weight") else a["default"] for a in f.get_variation_axes()])
     except OSError: pass
     return f

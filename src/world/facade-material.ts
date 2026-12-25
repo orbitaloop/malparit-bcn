@@ -1,8 +1,9 @@
 /** Shading of the buildings: tiling materials with weathering, glass with rooms behind it and the street reflected in it,
  *  ironwork and lettering cut out of one atlas, baked modules for the distance. */
 import * as THREE from 'three'
-import type { Ctx } from '../core/ctx'
+import { LITE, type Ctx } from '../core/ctx'
 import { makeFacadeTextures } from './facade-textures'
+import { decode, inTurn, once } from './pictures'
 import { bakeModules } from './facade-bake'
 import { MTILE } from './facade-layers'
 import { FAR_GF, BLINDS } from './facade-spec'
@@ -128,8 +129,8 @@ const CUTCOLOR = /* glsl */`
   a += (fh2(gl_FragCoord.xy)-.5)*.22*step(.02,a)*step(a,.98); diffuseColor.a = clamp(a,0.,1.); if(diffuseColor.a < CUT_MIN) discard; }`
 export async function makeFacadeMaterials(ctx: Ctx, base: string): Promise<FacadeMaterials> {
   const t0 = performance.now(), ms: number[] = [], lap = () => ms.push(Math.round(performance.now() - t0)); const low = ctx.quality === 'low'
-  const [meta, bmp] = await Promise.all([fetch(base + 'cut.json').then(r => r.json()) as Promise<CutMeta>, fetch(base + 'cut.webp').then(r => r.blob()).then(b => createImageBitmap(b, { premultiplyAlpha: 'none', colorSpaceConversion: 'none' }))]); lap()
-  const cut = new THREE.Texture(bmp as any); cut.flipY = false; cut.colorSpace = THREE.NoColorSpace; cut.generateMipmaps = true; cut.minFilter = THREE.LinearMipmapLinearFilter; cut.magFilter = THREE.LinearFilter; cut.anisotropy = 8; cut.needsUpdate = true
+  const [meta, bmp] = await Promise.all([fetch(base + 'cut.json').then(r => r.json()) as Promise<CutMeta>, inTurn(() => decode(base + 'cut.webp', LITE ? { resizeWidth: 1024, resizeHeight: 1600, resizeQuality: 'high' } : {}))]); lap()
+  const cut = once(new THREE.Texture(bmp as any)); cut.flipY = false; cut.colorSpace = THREE.NoColorSpace; cut.generateMipmaps = true; cut.minFilter = THREE.LinearMipmapLinearFilter; cut.magFilter = THREE.LinearFilter; cut.anisotropy = 8; cut.needsUpdate = true
   const tex = makeFacadeTextures(ctx.renderer, low ? 256 : 512, low ? 4 : 8); lap()
   const night = { value: 0 }, time = { value: 0 }, mt = { value: MTILE }, cs = { value: new THREE.Vector2(meta.w, meta.h) }, far = bakeModules(ctx.renderer, tex, cut, meta); lap()
   const make = (kind: 'shell' | 'near' | 'cut') => {

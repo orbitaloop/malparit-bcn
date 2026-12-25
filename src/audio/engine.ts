@@ -4,10 +4,11 @@
  *  const audio = await AudioEngine.create(ctx)            // loads the packs, silent until the first gesture
  *  each frame:  audio.setListener(camPos, camYaw, vel); audio.vehicle({...}); audio.ambience({...})
  *  WebAudio axes are the axes of the contract: yaw 0 looks along +Z and the right ear is on -X. */
-import type { Ctx, GroundKind } from '../core/ctx'
+import { LITE, type Ctx, type GroundKind } from '../core/ctx'
 import { INSULTS, LINES, type Archetype } from '../game/insults'
 import workletSource from './vehicle-worklet.js?raw'
 import { streetSounds } from './street'
+import { Bank, click, decode, type Piece } from './track'
 
 export interface V3 { x: number; y: number; z: number }
 export type Bus = 'master' | 'music' | 'voices' | 'sfx' | 'vehicle' | 'ambience'
@@ -67,10 +68,10 @@ export class AudioEngine {
   readonly volumes: Volumes = { ...DEFAULTS }; muted = false
   readonly lis = { x: 0, y: 1.6, z: 0, yaw: 0, vx: 0, vz: 0 }
   readonly bus = {} as Record<Bus, GainNode>; verb: ConvolverNode | null = null; private duckG: GainNode | null = null; private ambDuck: GainNode | null = null
-  private sheet: Sheet | null = null; private sfx: AudioBuffer | null = null; private shift = 0; private amb: AudioBuffer | null = null; private ambSheet: Sheet | null = null; private ambShift = 0
+  private sheet: Sheet | null = null; private sfx: Bank | null = null; private amb: Bank | null = null; private ambSheet: Sheet | null = null
   private pack: VoicePack | null = null; private bin: ArrayBuffer | null = null; private cache = new Map<string, AudioBuffer>()
   private veh: AudioWorkletNode | null = null; private vp: Record<string, AudioParam> = {}; private lastVeh = -9; private wasAir = false; private wasSkid = 0
-  private loops: Partial<Record<string, { g: GainNode; v: number }>> = {}; private mix: Required<AmbienceMix> = { street: 0, crowd: 0, sea: 0, park: 0, night: 0 }; private nextAmb: Record<string, number> = {}
+  private loops: Partial<Record<string, { src: AudioBufferSourceNode; g: GainNode; v: number; /** last time it was heard */ t: number }>> = {}; private mix: Required<AmbienceMix> = { street: 0, crowd: 0, sea: 0, park: 0, night: 0 }; private nextAmb: Record<string, number> = {}
   private voices: Voice[] = []; private lastPlay = new Map<string, number>(); private lastTake = new Map<string, number>(); private live = 0; private ready = false; private carSlots: CarSlot[] = []; private menu = false; private paused = false; private uiG: GainNode | null = null; private far: BiquadFilterNode | null = null; private loopDuck: GainNode | null = null; private sirens: Siren[] = []; private still = new Set<(t: number) => void>()
   private onReady: (() => void)[] = []; private takes = new Map<string, string>()
   /** voice of a pedestrian id, as written by the characters pipeline (ca_f_old, es_m_young...), so that a woman never shouts with a man's voice. The default asks the street life of the running game */
@@ -84,21 +85,21 @@ export class AudioEngine {
     try { const s = JSON.parse(localStorage.getItem('malparit.audio') ?? '{}'); for (const k in DEFAULTS) if (typeof s.v?.[k] === 'number') e.volumes[k as Bus] = clamp(s.v[k], 0, 1); e.muted = !!s.muted } catch { /* private window */ }
     await Promise.all([e.loadSheet('sfx'), e.loadSheet('amb'), e.loadVoices()])
     if (o.gestures !== false && typeof addEventListener !== 'undefined') {
-      const go = () => e.unlock(); for (const k of ['pointerdown', 'keydown', 'touchend'] as const) addEventListener(k, go, { passive: true, capture: true })
-      document.addEventListener('visibilitychange', () => { const a = e.ac as AudioContext | null; if (!a || !('suspend' in a)) return; if (document.hidden) a.suspend(); else a.resume() })
+      // a phone only accepts the end of a touch as a gesture, not its beginning. They stay for ever: after a phone call the next touch wakes the sound up if nothing else did
+      const go = (ev: Event) => { if (ev.type !== 'pointerdown' || (ev as PointerEvent).pointerType === 'mouse') e.unlock() }; for (const k of ['pointerdown', 'keydown', 'touchend', 'click'] as const) addEventListener(k, go, { passive: true, capture: true })
+      const seen = () => e.wake(); document.addEventListener('visibilitychange', seen); for (const k of ['pageshow', 'pagehide', 'focus']) addEventListener(k, seen)
     }
     return e
   }
   // ------------------------------------------------------------------------------------------------ loading
   private async bytes(f: string) { const r = await fetch(BASE + f); if (!r.ok || r.headers.get('content-type')?.includes('text/html')) throw new Error(f); return r }
-  /** decoding in a small offline context: half the memory, and no warning before the first gesture */
-  static decode(b: ArrayBuffer, rate = 44100) { return new OfflineAudioContext(1, 1, rate).decodeAudioData(b) }
+  static decode(b: ArrayBuffer, rate = 44100) { return decode(b, rate) }
   /** the encoder adds a little silence at the start, differently in each browser: every file begins with a click whose place is known */
-  static shiftOf(b: AudioBuffer, marker: number) { const d = b.getChannelData(0), n = Math.min(d.length, Math.floor(b.sampleRate * .22)); let k = 0, m = 0; for (let i = 0; i < n; i++) { const v = Math.abs(d[i]); if (v > m) { m = v; k = i } } return m > .02 ? k / b.sampleRate - marker : 0 }
+  static shiftOf(b: AudioBuffer, marker: number) { const k = click(b); return k < 0 ? 0 : k - marker }
   private async loadSheet(n: 'sfx' | 'amb') {
     try {
-      const s: Sheet = await (await this.bytes(`audio/${n}.json`)).json(), b = await AudioEngine.decode(await (await this.bytes('audio/' + s.file)).arrayBuffer(), n === 'amb' ? 32000 : 44100), sh = AudioEngine.shiftOf(b, s.marker)
-      if (n === 'sfx') { this.sheet = s; this.sfx = b; this.shift = sh } else { this.ambSheet = s; this.amb = b; this.ambShift = sh }
+      const s: Sheet = await (await this.bytes(`audio/${n}.json`)).json(), b = await Bank.open(await (await this.bytes('audio/' + s.file)).arrayBuffer(), s.marker, n === 'amb' ? { rate: 32000, mono: LITE, keep: LITE ? 0 : 34 } : { rate: LITE ? 32000 : 44100, keep: LITE ? 24 : 60 })
+      if (n === 'sfx') { this.sheet = s; this.sfx = b } else { this.ambSheet = s; this.amb = b }
     } catch (e) { this.missing.push(`audio/${n}`); console.warn('audio: no', n, String(e)) }
   }
   private async loadVoices() {
@@ -107,10 +108,22 @@ export class AudioEngine {
   // ------------------------------------------------------------------------------------------------ graph
   /** call it in the first gesture (done automatically unless gestures: false). Safe to call again. */
   unlock() {
-    if (this.ac) { const a = this.ac as AudioContext; if (a.state !== 'running' && 'resume' in a) a.resume().catch(() => {}); return }
+    if (this.ac) { this.wake(); return }
     const A = window.AudioContext ?? (window as any).webkitAudioContext; if (!A) return
-    const ac: AudioContext = new A({ latencyHint: 'interactive' }); this.attach(ac); ac.resume().catch(() => {}); setInterval(() => this.tick(), 200)
+    this.session(); const ac: AudioContext = new A({ latencyHint: 'interactive' }); this.attach(ac); ac.resume().catch(() => {}); ac.addEventListener('statechange', () => this.wake()); setInterval(() => { this.watch(); this.tick() }, 200)
   }
+  /** silent while the page is hidden, and running again when it comes back or when a phone call ends (state 'interrupted' on the iPhone) */
+  private wake() { const a = this.ac as AudioContext | null; if (!a || !('suspend' in a) || a.state === 'closed') return; if (document.hidden) { if (a.state === 'running') a.suspend().catch(() => {}) } else if (a.state !== 'running') a.resume().catch(() => {}) }
+  /** Safari may forget to restart, or say that it runs while its clock stands still: looks every 200 ms, tries again every 2 s */
+  private watch() {
+    const a = this.ac as AudioContext; if (document.hidden) { this.stuck = 0; return } if (a.state === 'running' && a.currentTime !== this.clock) { this.clock = a.currentTime; this.stuck = 0; return }
+    if (++this.stuck % 10) return; if (a.state === 'running') a.suspend().then(() => a.resume()).catch(() => {}); else this.wake()
+  }
+  private clock = -1; private stuck = 0
+  /** the radio is on. Set by src/audio/radio.ts */ private music = false
+  setRadio(on: boolean) { this.music = on; this.session() }
+  /** iPhone: with music, the game is heard even when the silent switch is on, like any player. Without music it obeys the switch */
+  private session() { const s = (navigator as any).audioSession; if (!s) return; const t = this.music && !this.muted && this.volumes.music > 0 && this.volumes.master > 0 ? 'playback' : 'auto'; if (s.type !== t) try { s.type = t } catch { /* refused: the switch decides */ } }
   get unlocked() { return !!this.ac && (this.ac as AudioContext).state === 'running' }
   whenUnlocked(f: () => void) { if (this.ready) f(); else this.onReady.push(f) }
   /** builds the mixing desk on any context: the tests give an OfflineAudioContext and measure the result */
@@ -128,8 +141,10 @@ export class AudioEngine {
       if (!ac.audioWorklet) throw new Error('no AudioWorklet'); const u = URL.createObjectURL(new Blob([workletSource], { type: 'text/javascript' })); await ac.audioWorklet.addModule(u); URL.revokeObjectURL(u)
       this.veh = new AudioWorkletNode(ac, 'malparit-vehicle', { numberOfInputs: 0, numberOfOutputs: 1, outputChannelCount: [2] }); this.veh.parameters.forEach((p, k) => (this.vp[k] = p)); this.veh.connect(this.bus.vehicle); const s = g(.10); this.veh.connect(s).connect(this.verb)
     } catch (e) { this.missing.push('worklet'); console.warn('audio: vehicle synth unavailable', String(e)) }
-    this.ready = true; this.onReady.splice(0).forEach(f => f())
+    this.ready = true; this.onReady.splice(0).forEach(f => f()); void this.warm()
   }
+  /** the sounds that must answer at once are decoded in advance, one after the other */
+  private async warm() { const S = this.sheet; if (!S || !this.sfx) return; for (const n of ['ui_click', 'thump', 'boing', 'fall', 'crash', 'whoosh', 'hop', 'land', 'kerb', 'horn', 'bell']) for (const c of S.clips[n] ?? []) await this.sfx.get(c) }
   /** Eixample street: slaps between the facades 20 m apart, then a short diffuse tail */
   private street(ac: BaseAudioContext) {
     const sr = ac.sampleRate, n = Math.floor(sr * .95), b = ac.createBuffer(2, n, sr); let seed = 7; const r = () => ((seed = (Math.imul(seed, 1103515245) + 12345) >>> 0) / 4294967296) * 2 - 1
@@ -140,8 +155,8 @@ export class AudioEngine {
   private applyVolumes(tc = .03) { if (!this.ac) return; const t = this.ac.currentTime, quiet = this.menu || this.paused, u = this.uiG!.gain, uv = Math.max(this.volumes.sfx, .0) ** 2; if (tc) u.setTargetAtTime(uv, t, tc); else u.value = uv; for (const b in this.bus) { const v = b === 'master' ? (this.muted ? 0 : this.volumes.master) : quiet && (b === 'sfx' || b === 'voices') ? 0 : this.volumes[b as Bus], p = this.bus[b as Bus].gain; if (tc) p.setTargetAtTime(v * v, t, tc); else p.value = v * v } }
   private save() { try { localStorage.setItem('malparit.audio', JSON.stringify({ v: this.volumes, muted: this.muted })) } catch { /* private window */ } }
   /** 0..1, perceptual (squared) */
-  setVolume(b: Bus, v: number) { this.volumes[b] = clamp(v, 0, 1); this.applyVolumes(); this.save() }
-  setMuted(m: boolean) { this.muted = m; this.applyVolumes(); this.save() }
+  setVolume(b: Bus, v: number) { this.volumes[b] = clamp(v, 0, 1); this.applyVolumes(); this.save(); this.session() }
+  setMuted(m: boolean) { this.muted = m; this.applyVolumes(); this.save(); this.session() }
   /** menu open: the street goes quiet, the radio and the interface (bus of its own) stay. The event `pause` does it by itself, and wins over pause(false) */
   pause(on: boolean) { this.menu = on; this.applyVolumes(.12) }
   /** the speaker of the radio lies face down on the pavement (fall, arrest) */
@@ -184,25 +199,25 @@ export class AudioEngine {
     const c = this.sheet?.clips[name]; if (!c || !this.ready || !this.sfx || this.veto?.(name, o.pos)) return 0; const ui = this.toUi(name, o); if (!ui && (this.paused || this.menu)) return 0
     const ac = this.ac!, now = ac.currentTime, L = this.lis; if (o.pos && !LOUD.has(name) && Math.hypot(o.pos.x - L.x, o.pos.z - L.z) > 90) return 0
     if (this.live > 26 || now - (this.lastPlay.get(name) ?? -9) < .045 && !o.delay) return 0; this.lastPlay.set(name, now)
-    let k = Math.floor(Math.random() * c.length); if (c.length > 1 && k === this.lastTake.get(name)) k = (k + 1) % c.length; if (o.take !== undefined) k = Math.min(o.take, c.length - 1); this.lastTake.set(name, k); const [st, du] = c[k], at = now + (o.delay ?? 0), src = ac.createBufferSource(); src.buffer = this.sfx
-    const sp = new Spot(this, ui ? this.uiG! : this.bus.sfx, o.ref ?? 4, o.pos ?? null, (o.gain ?? 1) * (TRIM[name] ?? 1), o.pos ? .5 : 0), rate = (o.rate ?? 1) * (o.pos ? sp.rate : 1); src.playbackRate.value = rate; src.connect(sp.out); src.start(at, Math.max(0, st + this.shift), du); this.live++
-    src.onended = () => { this.live--; sp.free() }; return du / rate
+    let k = Math.floor(Math.random() * c.length); if (c.length > 1 && k === this.lastTake.get(name)) k = (k + 1) % c.length; if (o.take !== undefined) k = Math.min(o.take, c.length - 1); this.lastTake.set(name, k); const du = c[k][1], at = now + (o.delay ?? 0), src = ac.createBufferSource()
+    const sp = new Spot(this, ui ? this.uiG! : this.bus.sfx, o.ref ?? 4, o.pos ?? null, (o.gain ?? 1) * (TRIM[name] ?? 1), o.pos ? .5 : 0), rate = (o.rate ?? 1) * (o.pos ? sp.rate : 1); src.playbackRate.value = rate; src.connect(sp.out); this.live++; const gone = () => { this.live--; sp.free() }; src.onended = gone
+    soon(this.sfx.get(c[k]), q => { if (!q) { gone(); return } src.buffer = q.b; src.start(Math.max(at, ac.currentTime), q.at, du) }); return du / rate
   }
   private toUi(name: string, o: { ui?: boolean; pos?: V3 }) { return o.ui ?? (UI.test(name) || !o.pos && (this.paused || this.menu)) }
   /** a looped effect that you move yourself: siren, tram, metro_rumble... */
   loop(name: string, o: PlayOpts = {}): LoopHandle {
     const c = this.sheet?.loops?.[name]; if (!c || !this.ready || !this.sfx) return { set() {}, stop() {} }
-    const ac = this.ac!, src = ac.createBufferSource(), pg = ac.createGain(), sp = new Spot(this, pg, SIREN.test(name) ? Math.max(16, o.ref ?? 0) /* made to be heard from far */ : o.ref ?? 6, o.pos ?? null, 0, o.pos ? .35 : 0); pg.connect(this.loopDuck!); const me: Siren | null = SIREN.test(name) && o.pos ? { name, spot: sp, pg, want: 0 } : null; if (me) { pg.gain.value = 0; this.sirens.push(me) } const stay = (t: number) => { if (o.pos && t - lt > .06) sp.place(.05) }; if (o.pos) this.still.add(stay); const gone = () => { this.still.delete(stay); const i = me ? this.sirens.indexOf(me) : -1; if (i >= 0) this.sirens.splice(i, 1) }; let base = o.rate ?? 1, g = o.gain ?? 1, lx = sp.px, lz = sp.pz, lt = ac.currentTime
-    src.buffer = this.sfx; src.loop = true; src.loopStart = c[0] + this.shift; src.loopEnd = c[0] + c[1] + this.shift; src.playbackRate.value = base; src.connect(sp.out); src.start(ac.currentTime + (o.delay ?? 0), src.loopStart + Math.random() * c[1] * .5); sp.out.gain.setTargetAtTime(g, ac.currentTime, .06)
+    const ac = this.ac!, src = ac.createBufferSource(), pg = ac.createGain(), sp = new Spot(this, pg, SIREN.test(name) ? Math.max(16, o.ref ?? 0) /* made to be heard from far */ : o.ref ?? 6, o.pos ?? null, 0, o.pos ? .35 : 0); pg.connect(this.loopDuck!); const me: Siren | null = SIREN.test(name) && o.pos ? { name, spot: sp, pg, want: 0 } : null; if (me) { pg.gain.value = 0; this.sirens.push(me) } const stay = (t: number) => { if (o.pos && t - lt > .06) sp.place(.05) }; if (o.pos) this.still.add(stay); const gone = () => { this.still.delete(stay); const i = me ? this.sirens.indexOf(me) : -1; if (i >= 0) this.sirens.splice(i, 1) }; let base = o.rate ?? 1, g = o.gain ?? 1, lx = sp.px, lz = sp.pz, lt = ac.currentTime, on = false, over = false
+    const first = ac.currentTime + (o.delay ?? 0); src.playbackRate.value = base; src.connect(sp.out); soon(this.sfx.get(c), q => { if (over || !q) return; on = true; round(src, q, c[1]); src.start(Math.max(first, ac.currentTime), q.at + Math.random() * c[1] * .5) }); sp.out.gain.setTargetAtTime(g, ac.currentTime, .06)
     return {
       set: (pos, gain, rate) => { const t = ac.currentTime; if (gain !== undefined && gain !== g) { g = gain; sp.out.gain.setTargetAtTime(g, t, .08) } if (rate !== undefined) base = rate; let d = 1; if (pos) { const dt = Math.max(.008, t - lt), vx = clamp((pos.x - lx) / dt, -40, 40), vz = clamp((pos.z - lz) / dt, -40, 40); lx = sp.px = pos.x; sp.py = pos.y; lz = sp.pz = pos.z; lt = t; d = sp.place(.05, vx, vz) } src.playbackRate.setTargetAtTime(base * d, t, .06) },
-      stop: (f = .25) => { gone(); const t = ac.currentTime; sp.out.gain.setTargetAtTime(0, t, f / 3); src.stop(t + f * 1.5); src.onended = () => { sp.free(); pg.disconnect() } },
+      stop: (f = .25) => { if (over) return; over = true; gone(); const t = ac.currentTime, free = () => { sp.free(); pg.disconnect() }; if (!on) { free(); return } sp.out.gain.setTargetAtTime(0, t, f / 3); src.stop(t + f * 1.5); src.onended = free },
     }
   }
   /** engines of the vehicles around, call each frame with all of them (any order): only the 5 nearest are heard */
   cars(list: readonly CarSound[], n = list.length) {
     if (!this.ready || !this.sheet?.loops?.car) return; const L = this.lis, S = this.carSlots, ac = this.ac!, t = ac.currentTime
-    if (!S.length) for (let i = 0; i < 5; i++) { const spot = new Spot(this, this.bus.ambience, 5, { x: 0, y: 0, z: 999 }, 1, .12), g = ac.createGain(), src = ac.createBufferSource(), c = this.sheet.loops.car; g.gain.value = 0; src.buffer = this.sfx; src.loop = true; src.loopStart = c[0] + this.shift; src.loopEnd = c[0] + c[1] + this.shift; src.connect(g).connect(spot.out); src.start(t, src.loopStart + i * .37); S.push({ spot, src, g, key: -1, busy: 0 }) }
+    if (!S.length) { const c = this.sheet.loops.car, q = this.sfx?.get(c); if (!q || q instanceof Promise) return; for (let i = 0; i < 5; i++) { const spot = new Spot(this, this.bus.ambience, 5, { x: 0, y: 0, z: 999 }, 1, .12), g = ac.createGain(), src = ac.createBufferSource(); g.gain.value = 0; round(src, q, c[1]); src.connect(g).connect(spot.out); src.start(t, q.at + i * .37); S.push({ spot, src, g, key: -1, busy: 0 }) } }
     for (const s of S) s.busy = 0
     for (let k = 0; k < S.length; k++) { // k nearest, no allocation
       let best = -1, bd = 45; for (let i = 0; i < n; i++) { let used = false; for (const s of S) if (s.busy && s.key === i) used = true; if (used) continue; const c = list[i], d = Math.hypot(c.x - L.x, c.z - L.z); if (d < bd) { bd = d; best = i } } if (best < 0) break
@@ -213,8 +228,9 @@ export class AudioEngine {
   }
   ambience(m: AmbienceMix) {
     const M = this.mix; let ch = false; for (const k of LOOPS) { const v = clamp(m[k] ?? 0, 0, 1); if (Math.abs(v - M[k]) > .01 || v === 0 && M[k] !== 0) { M[k] = v; ch = true } } if (!this.ready || !this.amb) return
-    for (const k of LOOPS) { const c = this.ambSheet?.loops?.[k]; let l = this.loops[k]; if (!c || !l && M[k] < .01) continue
-      if (!l) { const ac = this.ac!, src = ac.createBufferSource(), g = ac.createGain(); g.gain.value = 0; src.buffer = this.amb; src.loop = true; src.loopStart = c[0] + this.ambShift; src.loopEnd = c[0] + c[1] + this.ambShift; src.connect(g).connect(this.bus.ambience); src.start(0, src.loopStart + Math.random() * c[1] * .9); l = this.loops[k] = { g, v: 0 }; ch = true }
+    const t = this.ac!.currentTime; for (const k of LOOPS) { const c = this.ambSheet?.loops?.[k]; let l = this.loops[k]; if (!c || !l && M[k] < .01) continue
+      if (l && M[k] >= .01) l.t = t; else if (l && t - l.t > 20) { l.src.stop(); l.g.disconnect(); delete this.loops[k]; continue } // silent for a while: gives its memory back
+      if (!l) { const q = this.amb.get(c); if (q instanceof Promise) { q.then(() => { if (!this.loops[k]) this.ambience({ ...M }) }); continue } const ac = this.ac!, src = ac.createBufferSource(), g = ac.createGain(); g.gain.value = 0; round(src, q, c[1]); src.connect(g).connect(this.bus.ambience); src.start(0, q.at + Math.random() * c[1] * .9); l = this.loops[k] = { src, g, v: 0, t }; ch = true }
       if (ch && l.v !== M[k]) { l.v = M[k]; l.g.gain.setTargetAtTime(M[k] ** 1.3 * (BED[k] ?? 1), this.ac!.currentTime, .9) } }
   }
   /** small random life of the city around the player: parakeets, pigeons, gulls, a horn two streets away, a bell */
@@ -231,7 +247,7 @@ export class AudioEngine {
   duration(id: string) { return this.pack?.lines[id]?.[0][2] ?? 0 }
   private buffer(id: string, k: number): AudioBuffer | Promise<AudioBuffer> {
     const key = id + k, c = this.cache.get(key); if (c) { this.cache.delete(key); this.cache.set(key, c); return c }
-    const [o, l] = this.pack!.lines[id][k]; return AudioEngine.decode(this.bin!.slice(o, o + l), 24000).then(b => { this.cache.set(key, b); if (this.cache.size > 48) this.cache.delete(this.cache.keys().next().value!); return b })
+    const [o, l] = this.pack!.lines[id][k]; return AudioEngine.decode(this.bin!.slice(o, o + l), 24000).then(b => { this.cache.set(key, b); if (this.cache.size > (LITE ? 12 : 48)) this.cache.delete(this.cache.keys().next().value!); return b })
   }
   /** the right sex first, then the right age. The same pedestrian always gets the same take. */
   private pickTake(id: string, o: SayOpts) {
@@ -262,4 +278,8 @@ export class AudioEngine {
   async raw(id: string, k = 0) { return this.pack?.lines[id] ? this.buffer(id, k) : null }
 }
 const P: V3 = { x: 0, y: 0, z: 0 }
+/** at once if it is there, else when it comes: a sound already decoded starts in the same frame */
+const soon = (p: Piece | Promise<Piece | null>, f: (q: Piece | null) => void) => { if (p instanceof Promise) p.then(f); else f(p) }
+/** the piece turns round and round, exactly on its length */
+const round = (s: AudioBufferSourceNode, q: Piece, dur: number) => { s.buffer = q.b; s.loop = true; s.loopStart = q.at; s.loopEnd = q.at + dur }
 export const ALL_LINE_IDS = [...INSULTS.map(i => i.id), ...LINES.map(l => l.id)]
