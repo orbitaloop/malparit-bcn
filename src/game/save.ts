@@ -1,5 +1,5 @@
 /** What the player keeps: money, insult collection, places, best times, ghost, colours. localStorage, with a version number. Settings are saved by the game itself. */
-export const SAVE_VERSION = 1
+export const SAVE_VERSION = 2
 const KEY = 'malparit.save'
 export interface HeardInsult { /** times heard */ n: number; /** first time: date, place, street, kind of person */ t: number; x: number; z: number; street: string; who: string }
 export interface MissionRecord { wins: number; tries: number; /** best score, meaning depends on the mission: seconds or per cent */ best?: number }
@@ -9,9 +9,12 @@ export interface SaveData {
   stats: { metres: number; falls: number; peds: number; near: number; fines: number; answers: number; bestCombo: number }
   vehicle: string; camera?: string; paint: Record<string, string>; owned: string[]; /** first ride hints already shown */ hints: string[]
 }
-const fresh = (): SaveData => ({ v: SAVE_VERSION, money: 20, insults: {}, places: {}, missions: {}, stats: { metres: 0, falls: 0, peds: 0, near: 0, fines: 0, answers: 0, bestCombo: 0 }, vehicle: 'patinet', paint: {}, owned: [], hints: [] })
+const fresh = (): SaveData => ({ v: SAVE_VERSION, money: 20, insults: {}, places: {}, missions: {}, stats: { metres: 0, falls: 0, peds: 0, near: 0, fines: 0, answers: 0, bestCombo: 0 }, vehicle: 'bici', paint: {}, owned: [], hints: [] })
 /** one entry per old version: receives the data of version k, returns version k + 1 */
-const MIGRATE: Record<number, (d: any) => any> = {}
+const MIGRATE: Record<number, (d: any) => any> = {
+  /* the scooter was the first choice, the bike has taken its place. Every vehicle became much faster: the old ghost of the descent would only be in the way */
+  1: d => { const { ghost: _g, ...o } = d; return { ...o, v: 2, vehicle: d.vehicle === 'patinet' ? 'bici' : d.vehicle } },
+}
 export class Save {
   data: SaveData; /** false in private mode: the game works, nothing is kept */ persistent = true
   private dirty = false; private timer = 0; private subs = new Set<() => void>()

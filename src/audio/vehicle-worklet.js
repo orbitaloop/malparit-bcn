@@ -57,7 +57,7 @@ class Vehicle extends AudioWorkletProcessor {
     const mot = vv => k.motor === 1 ? vv / k.circ * 15 * (1 + .16 * S.air * S.th) : k.motor === 2 ? 58 + vv * 7.6 : 0
     f0 = mot(v0); f1 = mot(v); const load = k.motor === 1 ? .16 + .84 * Math.max(S.th * (1.05 - .035 * v), S.br * .75) + .25 * over : k.motor === 2 ? S.th : 0; const l0 = S.load; S.load += (load - S.load) * (1 - Math.exp(-dt / .07))
     const fadeIn = Math.min(1, v / 1.1), mk = k.motor === 1 ? .125 : .07, bright = .35 + .65 * Math.min(1, v / 7)
-    const cad = k.gear ? v / k.gear : 0, chainStep = cad * 44 / sampleRate, clickStep = !pedalling && k.teeth ? v / k.circ * k.teeth / sampleRate : 0, lpK = 1 - Math.exp(-TAU * (2600 + 3200 * over + 900 * S.th) / sampleRate)
+    const cad = k.gear ? Math.min(1.9, v / k.gear) : 0 /* above that the legs stop following: it freewheels */, chainStep = cad * 44 / sampleRate, clickStep = !pedalling && k.teeth ? v / k.circ * k.teeth / sampleRate : 0, lpK = 1 - Math.exp(-TAU * (2600 + 3200 * over + 900 * S.th) / sampleRate)
     const pump = pedalling ? 1 + .22 * Math.sin(this.pch * TAU * 2) : 1; this.pch = (this.pch + cad * dt) % 1
     // skid: rubber that sticks and slips
     const soft = u === SURF[2] || u === SURF[4] || u === SURF[6]; const sg = Math.min(1, v / 4), sqF = (soft ? 480 : 760) + v * 34 + 90 * Math.sin(this.t * 3.1) + 40 * Math.sin(this.t * 7.7), brq = (S.br > .35 && v > .6 && k.motor !== 1 ? 1 : 0) * Math.max(0, 1 - v / 5) * .05

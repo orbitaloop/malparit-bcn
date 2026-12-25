@@ -20,7 +20,8 @@ import { Rider } from '../actors/rider'
 /** first language of the browser that the game speaks, else Spanish: most players will be in Barcelona */
 const firstLang = (): Settings['lang'] => { for (const l of navigator.languages ?? [navigator.language]) { const k = l?.toLowerCase().split('-')[0]; if (k === 'fr' || k === 'en' || k === 'es' || k === 'ca') return k } return 'es' }
 const DEFAULTS: Settings = { lang: firstLang(), quality: LITE ? 'low' : 'high', music: .6, sfx: .85, voices: 1, clockSpeed: .5, invertY: false, reducedMotion: false }
-export const START = { x: -443.4, z: -575.8, yaw: .75 }
+/** the Rambla, 90 m before the Boqueria, facing the sea: 260 m without a tree or a lamp in the way. hour: light of the first ride */
+export const START = { x: 158.3, z: 509.1, yaw: 32 * Math.PI / 180, hour: 18.6 }
 const V = () => new THREE.Vector3()
 export class Game implements GameApi {
   readonly engine: Engine; readonly ctx: Ctx; readonly input: Input; readonly player = new Player(); readonly bodies = new Bodies(); city!: City; cam!: ChaseCamera; fx!: Fx; title!: TitleFlight; lm!: Landmarks; rider!: Rider; private ragWalls = new RagWalls()
@@ -33,18 +34,18 @@ export class Game implements GameApi {
     const q = new URLSearchParams(location.search).get('q') as Quality | null; if (q) this.settings.quality = q
     const E = this.engine = new Engine(parent, this.settings.quality), self = this; this.input = new Input(E.renderer.domElement)
     this.ctx = { scene: E.scene, camera: E.camera, renderer: E.renderer, t: 0, dt: 0, frame: 0, lite: LITE, get quality() { return self.settings.quality }, sun: { dir: E.sky.sunDir, get night() { return E.sky.night } }, get ground() { return self.city.ground }, events: new EventBus(), lit: (m: any) => E.lit(m) } as Ctx; this.player.assist = LITE ? 1 : 0;
-    this.player.setSpec(BIKE_SPECS.patinet); this.input.on(a => this.action(a))
+    this.player.setSpec(BIKE_SPECS[BIKE_KINDS[0]]); this.input.on(a => this.action(a))
   }
   get ground() { return this.city.ground } get colliders() { return this.city.colliders } get graph() { return this.city.graph } get street() { return this.city.street }
   add<T extends GameSystem>(s: T) { this.systems.push(s); return s }
   /** loads the city and the player. progress 0..1 */
-  async boot(progress: (f: number, what: string) => void, at = START) {
+  async boot(progress: (f: number, what: string) => void, at: { x: number; z: number; yaw: number } = START) {
     const base = import.meta.env.BASE_URL, P = progress; P(.02, 'map'); const bikes = loadBikes(), city = this.city = await City.load(base + 'data/', f => P(.02 + f * .28, 'map')); city.bodies = this.bodies; this.engine.scene.add(city.ground.group)
     this.rider = new Rider(this.ctx, 'dani'); await Promise.all([city.ground.inflate(), bikes, this.rider.ready]);
     // the coast is corrected before monuments and buildings copy the terrain, otherwise a concrete floor covers the beaches
     if (!(new URLSearchParams(location.search).get('no') ?? '').includes('s')) await (await import('../world/streetscape')).Streetscape.prepare(this.ctx, city.ground); P(.42, 'streets'); this.lm = await Landmarks.load(this.ctx); this.landmarks = this.lm.list.filter(l => !l.minor).map(l => ({ id: l.id, name: l.name, x: l.x, z: l.z, radius: l.radius, height: l.height, fact: l.fact })); city.setExclusions(this.lm.excludePolygons); for (const l of this.lm.list) for (const p of l.collide) city.colliders.addPolygon(p); P(.55, 'monuments')
     this.fx = new Fx(this.ctx); this.cam = new ChaseCamera(this.ctx.camera, city); this.cam.reduced = this.settings.reducedMotion
-    this.setVehicle('patinet', true); this.player.place(at.x, at.z, at.yaw, city); for (let k = 0; k < 40; k++) city.stream(at.x, at.z, 420, 4); this.ctx.camera.position.copy(this.player.pos); this.ctx.camera.position.y += 3
+    this.setVehicle(BIKE_KINDS[0], true); this.player.place(at.x, at.z, at.yaw, city); for (let k = 0; k < 40; k++) city.stream(at.x, at.z, 420, 4); this.ctx.camera.position.copy(this.player.pos); this.ctx.camera.position.y += 3
     this.hook(); this.engine.setHour(this.hour); await this.scenery(P, at); this.title = new TitleFlight(this.ctx.camera, (x, z) => city.ground.terrain(x, z), TITLE); P(.96, 'ready')
   }
   private async scenery(P: (f: number, w: string) => void, at: { x: number; z: number }) {
@@ -63,8 +64,8 @@ export class Game implements GameApi {
   private fall(cause: CrashCause, imp: number, nx: number, nz: number) {
     const p = this.player, v = this.tmp.copy(p.vel), sp = Math.hypot(v.x, v.z)
     // the rider keeps the momentum and flies, the bike stops and tumbles: that is the joke
-    const rv = v.clone().multiplyScalar(cause === 'wall' ? -.25 : .92); if (cause === 'wall' || cause === 'car') { rv.x += nx * 1.2; rv.z += nz * 1.2 } if (cause === 'car') rv.copy(v).multiplyScalar(.75); this.ragWalls.build(this.rider.phys, this.city, p.pos.x, p.pos.y, p.pos.z); const land = this.ctx.events; this.rider.toRagdoll(rv, { onLand: i => { const c = this.rider.chest; land.emit('propHit', { kind: 'body', speed: i, x: c.x, y: c.y, z: c.z }); this.fx.emit('dust', c.x, c.y - .3, c.z, 5, 0, .3, 0, .8); this.cam.shake = Math.max(this.cam.shake, Math.min(.6, i * .08)) } })
-    const bv = v.clone().multiplyScalar(.45); const n = bv.x * nx + bv.z * nz; if (n < 0) { bv.x -= nx * n * 1.5; bv.z -= nz * n * 1.5 } bv.y = 1.2 + sp * .08; this.tumble.start(p.pos, bv, p.yaw, p.lean, (Math.random() - .5) * 7)
+    /* nobody flies across a whole square, even at 80 km/h */ const fly = Math.min(1, 13 / (sp || 1)), rv = v.clone().multiplyScalar(cause === 'wall' ? -.25 * fly : .92 * fly); if (cause === 'wall' || cause === 'car') { rv.x += nx * 1.2; rv.z += nz * 1.2 } if (cause === 'car') rv.copy(v).multiplyScalar(.75 * fly); this.ragWalls.build(this.rider.phys, this.city, p.pos.x, p.pos.y, p.pos.z); const land = this.ctx.events; this.rider.toRagdoll(rv, { onLand: i => { const c = this.rider.chest; land.emit('propHit', { kind: 'body', speed: i, x: c.x, y: c.y, z: c.z }); this.fx.emit('dust', c.x, c.y - .3, c.z, 5, 0, .3, 0, .8); this.cam.shake = Math.max(this.cam.shake, Math.min(.6, i * .08)) } })
+    const bv = v.clone().multiplyScalar(.45 * fly); const n = bv.x * nx + bv.z * nz; if (n < 0) { bv.x -= nx * n * 1.5; bv.z -= nz * n * 1.5 } bv.y = 1.2 + sp * .08; this.tumble.start(p.pos, bv, p.yaw, p.lean, (Math.random() - .5) * 7)
     this.fallT = 0; this.cam.shake = Math.min(1.2, .4 + imp * .07); this.fx.emit('dust', p.pos.x, p.pos.y + .2, p.pos.z, 14, v.x * .2, .8, v.z * .2, 1.6); this.fx.emit('star', p.pos.x, p.pos.y + 1.4, p.pos.z, 7, v.x * .3, 1.2, v.z * .3, 1.4); if (cause === 'water') this.fx.emit('drop', p.pos.x, p.pos.y, p.pos.z, 60, v.x * .3, 4, v.z * .3, 2.5)
     this.ctx.events.emit('crash', { cause, speed: sp, x: p.pos.x, y: p.pos.y, z: p.pos.z })
   }
@@ -86,7 +87,8 @@ export class Game implements GameApi {
   private toBike(time: number) { const p = this.player, r = this.bike.root; this.ragWalls.clear(this.rider.phys); r.position.copy(p.pos); r.rotation.set(0, p.yaw, 0); r.updateMatrixWorld(true); this.rider.mount(this.bike, { time }) }
   /** back on the nearest street */
   respawn() { const p = this.player.pos, o = this.city.safe(p.x, p.z); if (o.found) this.teleport(o.x, o.z, o.yaw) }
-  start() { this.mode = 'play'; this.input.driving = true; this.engine.grade.uniforms.get('uFade')!.value = 1; this.cam.snap(this.player); this.lastHour = -1 }
+  private began = false
+  start() { if (!this.began && this.mode === 'title') this.hour = START.hour; this.began = true; this.mode = 'play'; this.input.driving = true; this.engine.grade.uniforms.get('uFade')!.value = 1; this.cam.snap(this.player); this.lastHour = -1 }
   toTitle() { this.mode = 'title'; this.input.driving = false; this.title.restart() }
   pause(on: boolean) { if (this.mode !== 'play' && this.mode !== 'pause') return; this.mode = on ? 'pause' : 'play'; this.input.driving = !on; this.ctx.events.emit('pause', { on }) }
   private action(a: string) { if (this.mode !== 'play') return; const p = this.player; if (a === 'hop') p.hop(); else if (a === 'camera') this.cam.next(); else if (a === 'bell') this.ctx.events.emit('bell', {}); else if (a === 'respawn') this.respawn(); else if (a === 'vehicle' && p.state === 'ride' && Math.abs(p.speed) < 6) if (this.lockVehicle) this.ctx.events.emit('ui', { kind: 'refused' }); else this.setVehicle(BIKE_KINDS[(BIKE_KINDS.indexOf(p.kind) + 1) % BIKE_KINDS.length]) }
@@ -120,7 +122,7 @@ export class Game implements GameApi {
     b.update({ dt, speed: p.state === 'ride' ? p.speed : 0, steer: p.steerAngle, pedal: p.pedal, brake: p.brakeAmt, suspF: p.suspF, suspR: p.suspR, stand: 0, battery: p.energy, boost: p.boosting }); r.updateMatrixWorld(true)
     this.rider.update(dt); this.rider.hideHead(this.cam.mode === 'helmet' && p.state === 'ride'); this.target.copy(this.rider.chest); this.head.copy(this.rider.head)
     if (p.state === 'ride') { this.target.x = p.pos.x; this.target.z = p.pos.z; this.target.y = p.pos.y + 1.15 }
-    const u = this.engine.grade.uniforms.get('uSpeed')!, w = this.settings.reducedMotion ? 0 : Math.min(1, Math.max(0, p.kmh - 22) / 45) * .55 + (p.boosting ? .45 : 0); u.value += (w - u.value) * Math.min(1, dt * 4)
+    const u = this.engine.grade.uniforms.get('uSpeed')!, w = this.settings.reducedMotion ? 0 : Math.min(1, Math.max(0, p.kmh - 30) / 50) * .55 + (p.boosting ? .45 : 0); u.value += (w - u.value) * Math.min(1, dt * 4)
   }
 }
 const TITLE: Shot[] = [

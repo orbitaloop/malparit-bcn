@@ -11,7 +11,7 @@ import { numTile } from './tiles'
 export const mural = () => h('div.mural', null, [...'MALPARIT!'].map((c, k) => { const e = numTile(c, c === '!' ? 'orange' : 'white'); e.style.setProperty('--r', ((k * 37 % 7 - 3) * .32).toFixed(2) + 'deg'); e.style.setProperty('--y', ((k * 53 % 5 - 2) * .05).toFixed(2) + 'em'); return e }))
 const hex = (c: number) => '#' + c.toString(16).padStart(6, '0'), pic = (k: string, p: string) => `${import.meta.env.BASE_URL}assets/ui/bike-${k}-${p}.webp`
 export class Title implements Screen {
-  readonly el = h('div'); readonly veil = 'clear'; private kind: BikeKind = 'patinet'; private pv = 'original'; private e: Record<string, HTMLElement> = {}
+  readonly el = h('div'); readonly veil = 'clear'; private kind: BikeKind = BIKE_KINDS[0]; private pv = 'original'; private e: Record<string, HTMLElement> = {}
   constructor(private d: Deps) { const v = d.save.data.vehicle as BikeKind; if (BIKE_KINDS.includes(v)) this.kind = v; for (const k of BIKE_KINDS) { const i = new Image(); i.src = pic(k, d.save.data.paint[k] ?? 'original') } onFull(() => cls(this.el, 'full', isFull())) }
   enter() {
     const E = this.e, u = this.d.ui!, D = this.d, touch = D.game.input.device === 'touch' || matchMedia('(pointer:coarse)').matches; const el = (k: string, n: HTMLElement) => E[k] = n, item = (label: string, sub: string, f: () => void) => h('button.sign', { onclick: () => { u.sound('ok'); f() } }, h('b', null, label), sub ? h('span', null, sub) : null)
@@ -27,7 +27,7 @@ export class Title implements Screen {
   private fill() {
     const E = this.e, s = BIKE_SPECS[this.kind], D = this.d.save.data; (E.img as HTMLImageElement).src = pic(this.kind, this.pv); text(E.n, `${BIKE_KINDS.indexOf(this.kind) + 1} / ${BIKE_KINDS.length}`); text(E.name, tr(s.label)); text(E.desc, tr(s.description))
     const bar = (k: string, v: number, txt: string) => h('div.st', null, h('span', null, t(k)), h('i.st-b', null, h('i', { style: `width:${(Math.min(1, v) * 100).toFixed(0)}%` })), h('em', null, txt)), dec = (v: number) => num(v, 1, true)
-    E.stats.replaceChildren(bar('st_speed', s.boostSpeed / 55, `${s.topSpeed} km/h, ${s.boostSpeed} ${t('st_boost')}`), bar('st_accel', s.accel / 4.2, `${dec(s.accel)} m/s²`), bar('st_brake', s.brake / 6.4, `${dec(s.brake)} m/s²`), bar('st_turn', s.turnRate / 2.9, ''), bar('st_stab', s.stability / .85, ''), bar('st_kerb', s.kerb / .18, t('kerb_val', Math.round(s.kerb * 100))), bar('st_mass', s.mass / 38, `${num(s.mass)} kg`))
+    E.stats.replaceChildren(bar('st_speed', s.boostSpeed / 85, `${s.topSpeed} km/h, ${s.boostSpeed} ${t('st_boost')}`), bar('st_accel', s.accel / 6.6, `${dec(s.accel)} m/s²`), bar('st_brake', s.brake / 9, `${dec(s.brake)} m/s²`), bar('st_turn', s.turnRate / 2.9, ''), bar('st_stab', s.stability / .85, ''), bar('st_kerb', s.kerb / .18, t('kerb_val', Math.round(s.kerb * 100))), bar('st_mass', s.mass / 38, `${num(s.mass)} kg`))
     E.sw.replaceChildren(...[null, ...PAINTS].map(p => { const id = p?.id ?? 'original', b = h('button' + (id === this.pv ? '.sel' : ''), { onclick: () => { this.pv = id; this.pick(); this.fill() }, title: p ? tr(p.name) : t('original') }, h('i', { style: p ? `background:${hex(p.a)}` : '' })); if (!p) b.classList.add('orig'); return b })); this.label()
   }
   private owned(id = this.pv) { return id === 'original' || this.d.save.data.owned.includes(this.kind + ':' + id) }

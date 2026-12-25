@@ -51,13 +51,13 @@ export class ChaseCamera {
   }
   /** target = point to follow (rider's chest, or the ragdoll's), head = eye position for the helmet view */
   update(dt: number, p: Player, target: THREE.Vector3, head: THREE.Vector3, input: Input) {
-    this.t += dt; const c = this.cam, v = Math.abs(p.speed), k = Math.min(1, v / 14), fall = p.state === 'fall' || p.state === 'getup'
+    this.t += dt; const c = this.cam, v = Math.abs(p.speed), k = Math.min(1, v / 19), fall = p.state === 'fall' || p.state === 'getup'
     this.oy -= input.lookX; this.op = clamp(this.op + input.lookY, -.5, 1.0); if (input.lookActive <= 0 && !fall) { this.oy = damp(this.oy, 0, 2.6, dt); this.op = damp(this.op, 0, 2.6, dt) } if (this.oy > Math.PI) this.oy -= 2 * Math.PI; if (this.oy < -Math.PI) this.oy += 2 * Math.PI
     const slip = Math.atan2(p.slip, Math.max(2, v)); this.lead = this.first ? 0 : damp(this.lead, slip * .5 + p.yawRate * .10, 7, dt); let d = p.yaw + this.lead - this.yaw; d = Math.atan2(Math.sin(d), Math.cos(d)); if (p.speed < -.5) d *= .3; const y0 = this.yaw; if (!fall) this.yaw += d * (1 - Math.exp(-(3.4 + 2.6 * k) * dt)); else this.yaw += dt * .12; if (dt > 0) this.yawV = damp(this.yawV, (this.yaw - y0) / dt, 12, dt)
     if (this.first) this.yaw = p.yaw
     // the point followed jumps when the rider is back on the bike: the camera glides to the new place
     if (this.first) this.jx = this.jy = this.jz = 0; else { const lim = .35 + p.vel.length() * dt * 1.5, qx = target.x - this.tx, qy = target.y - this.ty, qz = target.z - this.tz; if (Math.hypot(qx, qy, qz) > lim) { this.jx -= qx; this.jy -= qy; this.jz -= qz } const e = Math.exp(-5 * dt); this.jx *= e; this.jy *= e; this.jz *= e } this.tx = target.x; this.ty = target.y; this.tz = target.z
-    this.fov = damp(this.fov, (this.mode === 'helmet' ? 72 : 58) + 13 * k * k + (p.boosting ? 7 : 0), 3.2, dt); if (Math.abs(c.fov - this.fov) > .02) { c.fov = this.fov; c.updateProjectionMatrix() }
+    this.fov = damp(this.fov, (this.mode === 'helmet' ? 72 : 58) + 19 * k * k + (p.boosting ? 7 : 0), 3.2, dt); if (Math.abs(c.fov - this.fov) > .02) { c.fov = this.fov; c.updateProjectionMatrix() }
     this.shake = Math.max(0, this.shake - dt * 1.7); const s = this.reduced ? 0 : this.shake * this.shake * .13 + (p.boosting ? .006 : 0) + (p.state === 'ride' && !p.airborne ? k * .0035 : 0), n = (a: number) => Math.sin(this.t * 37 * a + a * 9) * .6 + Math.sin(this.t * 61 * a + a * 4) * .4
     if (this.mode === 'helmet' && !fall) { const y = p.yaw + this.oy + p.yawRate * .12; c.position.copy(head); c.position.x += Math.sin(p.yaw) * .10; c.position.z += Math.cos(p.yaw) * .10; c.position.y += .06 + s * n(1); this.look.set(c.position.x + Math.sin(y) * 10, c.position.y - (.9 + this.op * 8) + p.pitch * 10, c.position.z + Math.cos(y) * 10); c.up.set(Math.cos(p.yaw) * Math.sin(p.lean * .55), 1, -Math.sin(p.yaw) * Math.sin(p.lean * .55)).normalize(); c.lookAt(this.look); this.first = false; return }
     // further away at speed and during a fall, but never at once

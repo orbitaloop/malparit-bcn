@@ -78,4 +78,4 @@ Bug reports, corrections by people who live there, better insults in your langua
 
 ## Licences
 
-Code under the [MIT licence](LICENSE). The map data, voices, characters and fonts have their own open licences: see [CREDITS.md](CREDITS.md). In short: © OpenStreetMap contributors (ODbL), Dirección General del Catastro, Ajuntament de Barcelona, Instituto Geográfico Nacional, Microsoft Rocketbox, voices by Matxa-TTS (Barcelona Supercomputing Center), Qwen3-TTS and Piper (CC BY-SA).
+Code under the [MIT licence](LICENSE). The map data, voices, characters and fonts have their own open licences: see [CREDITS.md](CREDITS.md). In short: © OpenStreetMap contributors (ODbL), Dirección General del Catastro, Ajuntament de Barcelona, Instituto Geográfico Nacional, Microsoft Rocketbox, Piper voices (CC BY-SA).
