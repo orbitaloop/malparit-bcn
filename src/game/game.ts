@@ -73,6 +73,7 @@ export class Game implements GameApi {
   bump(x: number, z: number, w: number) { this.player.bump(x, z, w); this.cam.shake = Math.max(this.cam.shake, .25 + w * .2) }
   cameraShake(k: number) { this.cam.shake = Math.max(this.cam.shake, k) }
   streetAt(x: number, z: number) { return this.city.streetAt(x, z) } route(a: number, b: number, c: number, d: number) { return this.city.route(a, b, c, d) }
+  /** a job lends its vehicle: no change before the end */ lockVehicle = false
   setVehicle(k: BikeKind, silent = false) {
     let b = this.bikes.get(k); if (!b) { b = createBike(k, this.ctx); b.root.rotation.order = 'YXZ'; this.ctx.scene.add(b.root); this.bikes.set(k, b) } for (const o of this.bikes.values()) o.root.visible = o === b; this.bike = b; this.player.setSpec(b.spec); if (this.player.state !== 'fall' && this.player.state !== 'getup') this.rider.mount(b, { time: silent ? .01 : .3 }); b.setLoad(k === 'cargo' || k === 'bici' ? this.load : 'none')
     if (!silent) { const p = this.player.pos; this.fx.emit('smoke', p.x, p.y + .5, p.z, 26, 0, .6, 0, 1.6); this.ctx.events.emit('vehicle', { kind: k }) }
@@ -88,7 +89,7 @@ export class Game implements GameApi {
   start() { this.mode = 'play'; this.input.driving = true; this.engine.grade.uniforms.get('uFade')!.value = 1; this.cam.snap(this.player); this.lastHour = -1 }
   toTitle() { this.mode = 'title'; this.input.driving = false; this.title.restart() }
   pause(on: boolean) { if (this.mode !== 'play' && this.mode !== 'pause') return; this.mode = on ? 'pause' : 'play'; this.input.driving = !on; this.ctx.events.emit('pause', { on }) }
-  private action(a: string) { if (this.mode !== 'play') return; const p = this.player; if (a === 'hop') p.hop(); else if (a === 'camera') this.cam.next(); else if (a === 'bell') this.ctx.events.emit('bell', {}); else if (a === 'respawn') this.respawn(); else if (a === 'vehicle' && p.state === 'ride' && Math.abs(p.speed) < 6) this.setVehicle(BIKE_KINDS[(BIKE_KINDS.indexOf(p.kind) + 1) % BIKE_KINDS.length]) }
+  private action(a: string) { if (this.mode !== 'play') return; const p = this.player; if (a === 'hop') p.hop(); else if (a === 'camera') this.cam.next(); else if (a === 'bell') this.ctx.events.emit('bell', {}); else if (a === 'respawn') this.respawn(); else if (a === 'vehicle' && p.state === 'ride' && Math.abs(p.speed) < 6) if (this.lockVehicle) this.ctx.events.emit('ui', { kind: 'refused' }); else this.setVehicle(BIKE_KINDS[(BIKE_KINDS.indexOf(p.kind) + 1) % BIKE_KINDS.length]) }
   run() { this.last = performance.now(); this.engine.renderer.setAnimationLoop(() => { const n = performance.now(), d = (n - this.last) / 1000; this.last = n; this.frame(Math.min(.05, d), d) }) }
   frame(dt: number, real = dt) {
     const c0 = performance.now(), x = this.ctx, E = this.engine; x.frame++; this.input.update(dt); const live = this.mode !== 'pause'; if (live) { x.t += dt; x.dt = dt } else x.dt = 0

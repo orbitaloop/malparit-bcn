@@ -1,5 +1,5 @@
 /** Oriented boxes of every vehicle near the player, parked or moving. Traffic and parking write, player and AI read. */
-export interface Body { x: number; z: number; yaw: number; /** half length, half width */ hl: number; hw: number; h: number; vx: number; vz: number; kind: string; parked: boolean; /** called when the player touches it */ onHit?: (speed: number) => void; cell?: number }
+export interface Body { x: number; z: number; yaw: number; /** half length, half width */ hl: number; hw: number; h: number; vx: number; vz: number; kind: string; parked: boolean; /** called when the player touches it */ onHit?: (speed: number, /** the player's own part: negative when he is the one who gets hit */ own?: number) => void; cell?: number }
 export interface Contact { nx: number; nz: number; depth: number; body: Body }
 const G = 12, K = (x: number, z: number) => (Math.floor(x / G) + 4096) * 8192 + Math.floor(z / G) + 4096
 export class Bodies {

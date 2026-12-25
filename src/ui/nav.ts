@@ -6,7 +6,7 @@ import type { L4 } from './i18n'
 export interface Target { x: number; z: number; label: string | L4; /** 'user' = chosen on the map, otherwise owned by a mission */ by: string; /** no line, no turns: only a point on the plan */ quiet?: boolean }
 const N = 26, STEP = 3.6
 export class Nav {
-  target: Target | null = null; /** x, z, x, z... */ path: number[] = []; private cum: number[] = []; /** metres left, and metres already done on the current path */ left = 0; at = 0; private seg = 0; private t = 0; private late = 0; off = 0
+  target: Target | null = null; /** x, z, x, z... */ path: number[] = []; private cum: number[] = []; /** metres left, and metres already done on the current path */ left = 0; at = 0; seg = 0; private t = 0; private late = 0; off = 0
   turn = { kind: 'up' as 'up' | 'left' | 'right' | 'uturn' | 'flag', dist: 0, street: '' }
   private mesh: THREE.InstancedMesh; private m = new THREE.Matrix4(); private q = new THREE.Quaternion(); private e = new THREE.Euler(0, 0, 0, 'YXZ'); private v = new THREE.Vector3(); private s = new THREE.Vector3(); onArrive?: (t: Target) => void
   constructor(private game: Game, private net: Net) {
@@ -16,6 +16,8 @@ export class Nav {
   set(t: Target | null) { this.target = t; this.path = []; this.t = 0; this.late = 0; this.mesh.visible = false; if (t && !t.quiet) this.reroute(); else this.left = t ? Math.hypot(t.x - this.game.player.pos.x, t.z - this.game.player.pos.z) : 0 }
   static length(p: number[]) { let L = 0; for (let k = 0; k + 3 < p.length; k += 2) L += Math.hypot(p[k + 2] - p[k], p[k + 3] - p[k + 1]); return L }
   private reroute() { const T = this.target!, p = this.game.player.pos; this.path = this.net.route(p.x, p.z, T.x, T.z); const P = this.path, c = this.cum = [0]; for (let k = 2; k < P.length; k += 2) c.push(c[c.length - 1] + Math.hypot(P[k] - P[k - 2], P[k + 1] - P[k - 1])); this.seg = 0; this.at = 0; this.left = c[c.length - 1]; this.late = 0 }
+  /** what is left of the path, from the player on */
+  ahead() { return this.path.length > 3 && !this.target?.quiet ? [this.game.player.pos.x, this.game.player.pos.z, ...this.path.slice(this.seg * 2 + 2)] : [] }
   /** point at distance d along the path */
   private point(d: number, o: THREE.Vector3) { const P = this.path, c = this.cum; let k = this.seg; while (k < c.length - 2 && c[k + 1] < d) k++; while (k > 0 && c[k] > d) k--; const u = Math.max(0, Math.min(1, (d - c[k]) / (c[k + 1] - c[k] || 1))); o.set(P[2 * k] + (P[2 * k + 2] - P[2 * k]) * u, Math.atan2(P[2 * k + 2] - P[2 * k], P[2 * k + 3] - P[2 * k + 1]), P[2 * k + 1] + (P[2 * k + 3] - P[2 * k + 1]) * u); return o }
   update(dt: number) {
