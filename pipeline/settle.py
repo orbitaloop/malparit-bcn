@@ -1,7 +1,7 @@
 """Finds a real place for the street furniture. The map gives positions within a few metres and the streets of the game are redrawn, so a bike station
 or a letter box may fall on the roadway, on a zebra crossing or in a wall. Each object is moved to the nearest place where its whole footprint fits."""
 import math, numpy as np, shapely
-from scipy.ndimage import distance_transform_edt as edt
+from scipy.ndimage import distance_transform_edt as edt, label
 WALK, SOFT = (2, 5, 6), (2, 5, 6, 7)
 def rect(x, y, yaw, a, b, off=0., step=.3):
     """points of a footprint: a = half size along the kerb, b = half size towards the road, yaw = heading of the road side (game convention)"""
@@ -9,13 +9,13 @@ def rect(x, y, yaw, a, b, off=0., step=.3):
 class Settler:
     def __init__(self, K, kx, ky, edges, lane):
         """edges: (points as x, y; number of lanes)"""
-        self.K, self.kx, self.ky = K, kx, ky; self.O = np.zeros(K.shape, "u1"); S = []
+        self.K, self.kx, self.ky = K, kx, ky; self.O = np.zeros(K.shape, "u1"); self.B = np.zeros(K.shape, "u1"); S = []        # O: nothing more may stand here, B: something solid stands here
         for p, n in edges:
             for a, b in zip(p[:-1], p[1:]): S.append((*a, *b, n * lane / 2))
         self.S = np.array(S); self.T = shapely.STRtree(shapely.linestrings(self.S[:, :4].reshape(-1, 2, 2)))
     def ij(self, x, y): return np.clip(((np.asarray(y) - self.ky) * 2).astype(int), 0, self.K.shape[0] - 1), np.clip(((np.asarray(x) - self.kx) * 2).astype(int), 0, self.K.shape[1] - 1)
     def kind(self, x, y): return self.K[self.ij(x, y)]
-    def take(self, x, y, yaw=0., a=.3, b=.3, off=0.): self.O[self.ij(*rect(x, y, yaw, a, b, off))] = 1
+    def take(self, x, y, yaw=0., a=.3, b=.3, off=0.): q = self.ij(*rect(x, y, yaw, a, b, off)); self.O[q] = 1; self.B[q] = 1
     def cover(self, g, v=1):
         """polygons where nothing may stand: zebra crossings, streets under a building"""
         for p in shapely.get_parts(g):
@@ -33,7 +33,17 @@ class Settler:
         d = S[:, 2:4] - S[:, :2]; t = np.clip(((x - S[:, 0]) * d[:, 0] + (y - S[:, 1]) * d[:, 1]) / ((d ** 2).sum(1) + 1e-9), 0, 1); return float(np.hypot(x - S[:, 0] - d[:, 0] * t, y - S[:, 1] - d[:, 1] * t).min())
     def fits(self, x, y, yaw, a, b, off, kinds):
         q = self.ij(*rect(x, y, yaw, a, b, off)); return bool(np.isin(self.K[q], kinds).all() and not self.O[q].any())
-    def place(self, x, y, a, b, mx, off=0., curb=None, kinds=WALK, wall=0., strip=False, turn=True):
+    def passes(self, x, y, yaw, a, b, off, need=.8, big=12.):
+        """does the way stay open? False when the object cuts the open ground around it in two parts, for a rider who needs `need` metres on each side of the wheel"""
+        q = self.ij(*rect(x, y, yaw, a + 2 * need + .4, b + 2 * need + .4, off))
+        if not self.B[q].any() and not np.isin(self.K[q], (0, 8)).any(): return True      # room all around
+        r = max(a, b) + 9; j0, i0 = [int(v) for v in self.ij(x - r, y - r)]; n = int(4 * r); s = np.s_[j0:j0 + n, i0:i0 + n]; free = (self.K[s] != 0) & (self.K[s] != 8) & (self.B[s] == 0); j, i = self.ij(*rect(x, y, yaw, a, b, off)); k = (j >= j0) & (j < j0 + n) & (i >= i0) & (i < i0 + n)
+        L, m = label(edt(np.pad(free, 1, constant_values=True))[1:-1, 1:-1] * .5 > need); after = free.copy(); after[j[k] - j0, i[k] - i0] = False; M, _ = label(edt(np.pad(after, 1, constant_values=True))[1:-1, 1:-1] * .5 > need)
+        for q in range(1, m + 1):
+            c = np.bincount(M[L == q]); 
+            if (c[1:] * .25 > big / 4).sum() > 1: return False
+        return True
+    def place(self, x, y, a, b, mx, off=0., curb=None, kinds=WALK, wall=0., strip=False, turn=True, way=False):
         """-> (x, y, yaw) or None. curb = wanted distance to the roadway, wall = room to leave along the buildings, strip = may use the parking strip"""
         R = mx + 14; j0, i0 = [int(v) for v in self.ij(x - R, y - R)]; n = int(4 * R); K = self.K[j0:j0 + n, i0:i0 + n]; O = self.O[j0:j0 + n, i0:i0 + n]
         if not K.size: return None
@@ -55,7 +65,7 @@ class Settler:
             for k in o:
                 j, i = int(q[0][k]), int(q[1][k]); px, py = (x, y) if j == cj and i == ci else (self.kx + (i0 + i + .5) / 2, self.ky + (j0 + j + .5) / 2); yaw = turned(px, py, j, i, F, flip)
                 for w in ((yaw, yaw + math.pi / 2) if turn and a != b else (yaw,)):
-                    if self.fits(px, py, w, a, b, off, more or kinds) and min(self.axis(*q) for q in zip(*rect(px, py, w, a, b, off, max(1., a / 2)))) > 1.4 and (more is None or min(self.lateral(SG, *q)[0] for q in zip(*rect(px, py, w, a, b, off, max(1., a / 2)))) > .15): return px, py, w
+                    if self.fits(px, py, w, a, b, off, more or kinds) and min(self.axis(*q) for q in zip(*rect(px, py, w, a, b, off, max(1., a / 2)))) > 1.4 and (more is None or min(self.lateral(SG, *q)[0] for q in zip(*rect(px, py, w, a, b, off, max(1., a / 2)))) > .15) and (not way or self.passes(px, py, w, a, b, off)): return px, py, w
             return None
         if strip:                                                # beside the kerb, clear of the lanes and of the junctions, like the parked cars
             dk = edt(~np.isin(K, WALK)) * .5; r = search((K == 1) & (O == 0), dist + 4. * np.maximum(0, dk - b - .5), (1,), 160, dk, -1)

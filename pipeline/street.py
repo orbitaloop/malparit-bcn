@@ -175,13 +175,14 @@ def group(s):
     for k, v in (("platanus", 0), ("phoenix", 2), ("washingtonia", 3), ("trachycarpus", 3), ("syagrus", 3), ("chamaerops", 3), ("pinus", 4), ("cupressus", 5), ("cedrus", 4), ("jacaranda", 6), ("tipuana", 7), ("citrus", 8), ("populus nigra", 5)):
         if k in s: return v
     return 1
+PED = np.array([shapely.LineString(p) for p in (np.array(e[6]).reshape(-1, 2) * (1, -1) for e in E_ if e[4] <= 12) if len(p) > 1], object); PT = STRtree(PED)
 TR = []; tcell = set(); RX, RY = [np.array([.5 * f(a) for a in np.arange(8) * math.pi / 4]) for f in (math.cos, math.sin)]; AR = np.arange(-3, 3.1, .25); AX, AY = [q.ravel() for q in np.meshgrid(AR, AR)]; o_ = np.argsort(np.hypot(AX, AY)); AX, AY = AX[o_], AY[o_]; AR = np.hypot(AX, AY) <= 3; AX, AY = AX[AR], AY[AR]
 def tree(x, y, sp, size):
     if not inb(x, y): return
     k = int(kind(x, y))
     if k in (0, 8): return
     def ok(x, y):                                # on the pavement and clear of the cars
-        if int(kind(x, y)) in (1, 3, 4, 10, 0, 8) or SET.axis(x, y) < 1.4: return False
+        if int(kind(x, y)) in (1, 3, 4, 10, 0, 8) or SET.axis(x, y) < 1.4 or len(PT.query(shapely.Point(x, y), 'dwithin', 1.1)): return False
         return not (kind(x + RX, y + RY) == 1).any() or SET.lateral(SET.segs(x, y, 14), x, y)[0] > .3
     if not ok(x, y):                             # the row of trees is there, the kerb of the game is not exactly at its place
         q = kind(x + AX, y + AY); r = next((i for i in np.where((q == 2) | (q == 5) | (q == 6))[0][::4] if ok(x + AX[i], y + AY[i])), None)
@@ -248,6 +249,7 @@ for i, (x, y, a) in enumerate(lp):
     c_ = (int(x // 11), int(y // 11))
     if any(np.hypot(lp[j][0] - x, lp[j][1] - y) < 11 for dx in (-1, 0, 1) for dy in (-1, 0, 1) for j in g.get((c_[0] + dx, c_[1] + dy), [])): continue
     g.setdefault(c_, []).append(i); F["lamp"].append([rd(x), rd(-y), rd(a), 0])
+SET.cover(shapely.buffer(PED, 1.3))      # the way through the pedestrian streets stays free
 # the posts first, then the big objects, then the small ones: each takes its room
 moved, lost = collections.Counter(), collections.Counter()
 for f, mx in (("signal", 4.), ("lamp", 3.)):
@@ -268,9 +270,9 @@ for f, (a, b, mx, o) in PUT.items():
         if f == "bicing": m = max(6, min(26, n or 18)); sizes = sorted({m, *(v for v in (18, 13, 9, 6) if v < m)}, reverse=True)
         if f == "bikerack": m = max(3, min(10, math.ceil((n or 8) / 2))); sizes = sorted({m, *(v for v in (6, 4, 3) if v < m)}, reverse=True)
         for m in sizes:
-            a_ = W_(m) if f == "bicing" else m * .45 + .15 if f == "bikerack" else a; r = SET.place(x, y, a_, b, mx, **o)
+            a_ = W_(m) if f == "bicing" else m * .45 + .15 if f == "bikerack" else a; r = SET.place(x, y, a_, b, mx, way=True, **o)
             if r: break
-        if r is None and f == "busstop": a_, b, r = .15, .15, SET.place(x, y, .15, .15, mx, curb=.6)      # no room for a shelter: a post
+        if r is None and f == "busstop": a_, b, r = .15, .15, SET.place(x, y, .15, .15, mx, curb=.6, way=True)      # no room for a shelter: a post
         if r is None: lost[f] += 1; continue
         moved[f] += math.hypot(r[0] - x, r[1] - y) > .3; F[f].append([rd(r[0]), rd(-r[1]), rd(r[2]), m if f == "bicing" else 2 * m if f == "bikerack" else n]); SET.take(r[0], r[1], r[2], a_ + .1, b + .1, o.get("off", 0.)); b = PUT[f][1]
 log("furniture moved", dict(moved), "no room", dict(lost))

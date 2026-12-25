@@ -22,7 +22,7 @@ import { Police } from './police'
 import { Terrace } from './terrace'
 import { Movers } from './movers'
 export interface Life extends GameSystem { env: Env; people: People; reactions: Reactions; signals: Signals; crowd: Crowd; fleet: Fleet; traffic: Traffic; parking: Parking; police: Police; stats: any; spawnPerson: People['spawnPerson'] }
-const MAX: Record<string, number> = { ultra: 190, high: 180, medium: 120, low: 70 }
+const MAX: Record<string, number> = { ultra: 280, high: 250, medium: 200, low: 150 }
 export async function create(game: Game): Promise<GameSystem> {
   const ctx = game.ctx, off = new URLSearchParams(location.search).get('ai') ?? ''; await addClips(); const n = off.includes('p') ? 0 : MAX[ctx.quality]
   const [crowd, phys, fleet, bikes] = await Promise.all([Crowd.load(ctx, { max: n + 80 }), PhysicsLite.create(), Fleet.load(ctx, { capacity: 768, far: 420, shadowFar: 90 }), off.includes('c') || ctx.quality === 'low' ? null : Cycles.load(ctx)]), rd = new Ragdolls(ctx, crowd, phys, { max: 10, patch: true })

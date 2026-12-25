@@ -13,7 +13,7 @@ export class Bubbles {
     const mk = (): Say => { const who = h('span.b-who'), txt = h('b.b-tx'), sub = h('span.b-tr'), tail = h('i.b-tail'), el = h('div.bub', null, tail, h('div.b-in', null, who, txt, sub)); this.root.append(el); return { el, who, txt, sub, tail, life: 0, age: 0, ped: -1, pos: new THREE.Vector3(), mode: 'point', w: 0, h: 0, x: 0, y: 0, level: 1, key: '', id: '', dock: false } }
     for (let k = 0; k < MAX; k++) this.free.push(mk())
     game.ctx.events.on('insult', e => { const l = getInsult(e.insultId) ?? getLine(e.insultId); if (!l) return; const i = getInsult(e.insultId), who = e.archetype && 'archetype' in e ? t('a_' + (ARCH.has(e.archetype) ? e.archetype : 'local')) : ''; this.say({ id: e.insultId, who, text: l.text, sub: l.lang === getLang() ? '' : l.translation[getLang()], ped: e.ped, at: e, level: i?.level ?? 2, life: 2.6 + Math.min(1.8, l.text.length * .035) }) })
-    game.ctx.events.on('answer', e => { const l = getInsult(e.insultId); if (l) this.say({ who: t('answer_you'), text: l.text, sub: l.lang === getLang() ? '' : l.translation[getLang()], at: e, me: true, level: 4, life: 2.4 }) })
+    game.ctx.events.on('answer', e => { const l = getLine(e.insultId); if (l) this.say({ who: t('answer_you'), text: l.text, sub: l.lang === getLang() ? '' : l.translation[getLang()], at: e, me: true, level: 4, life: 2.4 }) })
   }
   /** mission characters */
   line(who: L4, text: L4, at?: { x: number; y: number; z: number } | 'load') { this.say({ who: tr(who), text: tr(text), sub: '', at: at === 'load' ? undefined : at, load: at === 'load', level: 1, calm: true, life: 3.2 + tr(text).length * .045 }) }

@@ -2,9 +2,8 @@
  *  Everything comes from events and from the player's state, nothing here draws. The interface reads `combo` and listens to `onTrick`. */
 import type { Game } from './game'
 import type { Save } from './save'
-import { getInsult, pickInsult, RARITY_POINTS, type Lang } from './insults'
+import { getInsult, pickAnswer, RARITY_POINTS, type Lang } from './insults'
 /** lines of tourists that the rider would not say */
-const NOT_ME = new Set(['en_sangria', 'en_tour', 'en_manager', 'fr_etoile', 'fr_paris'])
 export type Trick = 'near' | 'nearcar' | 'ped' | 'strike' | 'insult' | 'drift' | 'air' | 'stairs' | 'kerb' | 'wrong' | 'answer' | 'cop'
 /** euros for one trick */ const PAY: Record<Trick, number> = { near: .3, nearcar: .4, ped: .5, strike: 2, insult: .3, drift: .4, air: .3, stairs: 1, kerb: .15, wrong: .4, answer: .5, cop: 3 }
 const HOLD = 4.2, MAXX = 8, /** deepest hole a fine can dig, euros */ DEBT = 40
@@ -33,7 +32,7 @@ export class Score {
   }
   /** G within 3 seconds of an insult: the player says something worse, in his own language. returns the line */
   answer() {
-    const a = this.answerable; if (!a) return null; this.answerable = null; const g = this.game, kind = Math.random() < .5 ? 'local' : 'worker', line = pickInsult({ archetype: kind, lang: g.settings.lang, not: NOT_ME, speed: 7 + Math.random() * 4, context: ['repeat'], rand: Math.random }), p = g.player.pos
+    const a = this.answerable; if (!a) return null; this.answerable = null; const g = this.game, line = pickAnswer(g.settings.lang, Math.random), p = g.player.pos
     this.save.data.stats.answers++; this.trick('answer'); g.ctx.events.emit('answer', { insultId: line.id, x: p.x, y: p.y + 1.7, z: p.z }); return line
   }
   private bank() { const c = this.combo; if (c.n) { const e = Math.round(c.pot * c.mult * 100) / 100; this.save.data.stats.bestCombo = Math.max(this.save.data.stats.bestCombo, e); this.save.addMoney(e); this.onBank?.(e, c) } this.clear() }

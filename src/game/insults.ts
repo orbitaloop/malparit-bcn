@@ -16,7 +16,7 @@ export interface Insult {
   level: 1 | 2 | 3 | 4 | 5
   rarity: Rarity; who: Archetype[]; context?: InsultContext[]
 }
-export type LineKind = 'police_stop' | 'police_fine' | 'police_chase' | 'police_down' | 'police_lost' | 'taxi' | 'waiter' | 'near' | 'gasp' | 'scream' | 'player_fall' | 'player_hit' | 'player_water' | 'courtesy'
+export type LineKind = 'police_stop' | 'police_fine' | 'police_chase' | 'police_down' | 'police_lost' | 'taxi' | 'waiter' | 'near' | 'gasp' | 'scream' | 'player_fall' | 'player_answer' | 'player_hit' | 'player_water' | 'courtesy'
 /** Lines that are spoken but not collected */
 export interface StreetLine { id: string; kind: LineKind; lang: Lang; text: string; translation: Record<UiLang, string>; who?: Archetype[] }
 
@@ -102,6 +102,21 @@ const CA = rows('ca', [
   ['mare', 'Ja en parlaré jo, amb la teva mare!', ['Je vais en toucher deux mots à ta mère !', 'I’ll be having a word with your mother!', '¡Ya hablaré yo con tu madre!', 'L’amenaça definitiva'], 2, 'e', 'elder', 'repeat', 'L’arme nucléaire. Elle a sûrement déjà son numéro.'],
   ['castell', 'Caus més de pressa que un castell sense pinya!', ['Tu tombes plus vite qu’une tour humaine sans socle !', 'You fall faster than a human tower with no base!', '¡Te caes más rápido que una torre humana sin base!', 'Fer llenya, en diuen'], 3, 'l', 'local elder', 'fall', 'Les castells sont les tours humaines ; la pinya, la foule qui amortit. Toi, tu n’avais pas de pinya.'],
   ['bon_vent', 'Bon vent i barca nova!', ['Bon vent, et barque neuve !', 'Fair winds and a new boat!', '¡Vete con viento fresco!', 'I no cal que tornis'], 1, 'l', 'elder local', 'repeat', 'Adieu de marins : tellement poli qu’on met deux secondes à comprendre qu’on se fait jeter.'],
+  ['carallot', 'Carallot!', ['Grand dadais !', 'You big lummox!', '¡Pasmarote!', 'Beneitot'], 3, 'r', 'local worker elder'],
+  ['figaflor', 'Figaflor!', ['Espèce de mollasson !', 'You big softie!', '¡Blandengue!', 'Persona fluixa i delicada'], 2, 'r', 'local elder'],
+  ['carbassa', 'Cap de carbassa!', ['Tête de citrouille !', 'Pumpkin-head!', '¡Cabeza de calabaza!', 'Gros per fora, buit per dins'], 2, 'c', 'local elder waiter'],
+  ['ximplet', 'Ximplet!', ['Gros nigaud !', 'You silly thing!', '¡Bobalicón!', 'Beneitó'], 1, 'c', 'elder local'],
+  ['poca_traca', 'Poca-traça!', ['Quel empoté !', 'Butterfingers!', '¡Manazas!', 'Maldestre'], 2, 'c', 'elder local worker', 'bike'],
+  ['soca', 'Tros de soca!', ['Espèce de souche !', 'You tree stump!', '¡Pedazo de tronco!', 'Dur d’enteniment'], 3, 'c', 'local worker elder'],
+  ['barra', 'Quina barra que tens!', ['Quel culot !', 'What a nerve!', '¡Qué morro tienes!', 'Quina cara més dura'], 3, 'c', 'local business waiter elder', 'sidewalk repeat'],
+  ['sac', 'Ves a prendre pel sac!', ['Va te faire voir !', 'Sod right off!', '¡Vete a tomar por saco!', 'Fora d’aquí, i ben lluny'], 5, 'c', 'local worker party'],
+  ['sogra', 'Que et persegueix la sogra?', ['T’as ta belle-mère aux trousses ?', 'Is your mother-in-law after you?', '¿Te persigue la suegra o qué?', 'Quina pressa que portes'], 4, 'r', 'local waiter elder', 'repeat'],
+  ['tour', 'Què et penses, que corres el Tour de França?', ['Tu te crois au Tour de France ?', 'Think you’re in the Tour de France?', '¿Te crees que corres el Tour de Francia?', 'I sense mallot groc'], 4, 'r', 'local elder sport', 'bike'],
+  ['conill', 'Ets més curt que la cua d’un conill!', ['T’es plus court qu’une queue de lapin !', 'You’re shorter on brains than a rabbit is on tail!', '¡Eres más corto que el rabo de un conejo!', 'Curt de gambals'], 3, 'r', 'local elder worker'],
+  ['autoescola', 'Torna a l’autoescola!', ['Retourne à l’auto-école !', 'Get back to driving school!', '¡Vuelve a la autoescuela!', 'A aprendre’n'], 3, 'c', 'local business worker'],
+  ['regalen', 'Frena, que no regalen res!', ['Freine, y a rien de gratuit au bout !', 'Brake! Nobody’s giving anything away!', '¡Frena, que no regalan nada!', 'Sense presses'], 4, 'c', 'local waiter worker', 'near'],
+  ['tallat', 'M’has tirat el tallat, animal!', ['T’as renversé mon café, animal !', 'You spilt my coffee, you animal!', '¡Me has tirado el cortado, animal!', 'Ni cafè ni llet'], 3, 'r', 'local business waiter', 'terrace'],
+  ['coloms', 'Fins i tot els coloms tenen més educació!', ['Même les pigeons sont mieux élevés !', 'Even the pigeons have better manners!', '¡Hasta las palomas tienen más educación!', 'I mira que els coloms'], 2, 'r', 'elder local', 'sidewalk'],
 ])
 
 // ---------------------------------------------------------------------------------------------------------------- Spanish
@@ -151,6 +166,23 @@ const ES = rows('es', [
   ['regadera', '¡Estás como una regadera!', ['T’es percé comme un arrosoir !', 'You’re as mad as a watering can!', 'Llena de agujeros', 'Estàs com un llum!'], 2, 'c', 'local elder business', 'near'],
   ['hervor', '¡A ti te falta un hervor!', ['Toi, t’es pas fini de cuire !', 'You’re not fully cooked!', 'Diez minutos más', 'A tu et falta un bull!'], 2, 'r', 'waiter elder'],
   ['calcetin', '¡Ojalá pises un charco en calcetines!', ['Puisses-tu marcher dans une flaque en chaussettes !', 'May you step in a puddle in your socks!', 'La maldición perfecta', 'Així trepitgis un bassal amb mitjons!'], 2, 'l', 'party elder local', 'repeat', 'Aucune violence, aucun recours, aucune défense possible. La perfection.'],
+  ['zopenco', '¡Zopenco!', ['Gros lourdaud !', 'You great oaf!', '¡Torpe y tonto a la vez!', 'Talòs!'], 2, 'c', 'elder local worker'],
+  ['tarugo', '¡Tarugo!', ['Bûche !', 'You blockhead!', '¡Más duro que la madera!', 'Tros de soca!'], 2, 'c', 'local worker waiter'],
+  ['cebollino', '¡Cebollino!', ['Tête de ciboulette !', 'You spring onion!', '¡Tonto con olor a cebolla!', 'Ceballot!'], 2, 'c', 'local waiter elder'],
+  ['botarate', '¡Botarate!', ['Espèce d’écervelé !', 'You reckless fool!', '¡Alocado y sin juicio!', 'Eixelebrat!'], 3, 'r', 'elder business'],
+  ['gaznapiro', '¡Gaznápiro!', ['Grand benêt !', 'You gormless lump!', '¡Palurdo que se embobó!', 'Babau!'], 3, 'e', 'elder'],
+  ['pelagatos', '¡Pelagatos!', ['Moins que rien !', 'You nobody!', '¡Un don nadie!', 'Pelacanyes!'], 2, 'c', 'elder business local'],
+  ['punetas', '¡Vete a hacer puñetas!', ['Va te faire cuire un œuf !', 'Go and take a running jump!', '¡Vete bien lejos!', 'Ves a fer punyetes!'], 4, 'c', 'elder local worker'],
+  ['compre', '¡Que te compre quien te entienda!', ['Bon courage à celui qui te comprend !', 'Good luck to whoever understands you!', '¡No hay quien te aguante!', 'Que et compri qui t’entengui!'], 3, 'r', 'elder local waiter'],
+  ['chaleco', '¡Eres más corto que las mangas de un chaleco!', ['T’es plus court que les manches d’un gilet !', 'You’re shorter than the sleeves on a waistcoat!', '¡Muy corto, vamos!', 'Ets més curt que les mànigues d’una armilla!'], 3, 'r', 'local elder worker waiter'],
+  ['mono', '¡Tienes más peligro que un mono con dos pistolas!', ['T’es plus dangereux qu’un singe avec deux pistolets !', 'You’re more dangerous than a monkey with two pistols!', '¡Un peligro público!', 'Tens més perill que una mona amb dues pistoles!'], 5, 'e', 'local waiter worker'],
+  ['morro', '¡Menudo morro tienes!', ['T’as un sacré culot !', 'You’ve got some cheek!', '¡Qué cara más dura!', 'Quin morro que tens!'], 3, 'c', 'local waiter business', 'sidewalk repeat'],
+  ['tornillo', '¡Te sobran dos ruedas y te falta un tornillo!', ['T’as deux roues en trop et une case en moins !', 'Two wheels too many and one screw too few!', '¡Estás fatal de lo tuyo!', 'Et sobren dues rodes i et falta un cargol!'], 4, 'e', 'local worker elder', 'bike scooter'],
+  ['videojuego', '¡Que esto no es un videojuego!', ['C’est pas un jeu vidéo, ici !', 'This isn’t a video game!', '¿O sí?', 'Que això no és un videojoc!'], 4, 'l', 'local elder business'],
+  ['muelas', '¡Me cago en tus muelas!', ['Je chie sur tes molaires !', 'I crap on your molars!', '¡Y en las del juicio también!', 'Em cago en els teus queixals!'], 5, 'c', 'local worker waiter'],
+  ['mercadillo', '¡Frena, campeón de mercadillo!', ['Freine, champion de brocante !', 'Brake, you car-boot champion!', '¡Campeón de nada!', 'Frena, campió de mercadet!'], 3, 'r', 'local worker sport', 'bike'],
+  ['gafas', '¡Mis gafas! ¡Que eran progresivas!', ['Mes lunettes ! C’étaient des progressifs !', 'My glasses! They were varifocals!', '¡Y carísimas!', 'Les meves ulleres! Que eren progressives!'], 3, 'r', 'elder'],
+  ['compra', '¡Los huevos! ¡Que llevaba los huevos en la bolsa!', ['Les œufs ! J’avais les œufs dans le sac !', 'My eggs! I had eggs in that bag!', '¡Tortilla para todos!', 'Els ous! Que portava els ous a la bossa!'], 4, 'r', 'elder local'],
 ])
 
 // ---------------------------------------------------------------------------------------------------------------- Visitors
@@ -168,6 +200,15 @@ const FR = rows('fr', [
   ['paris', 'Même à Paris on fait pas ça ! Enfin si, mais quand même !', ['L’honnêteté fait mal', 'Not even in Paris! Well, yes, but still!', '¡Ni en París hacen esto! Bueno, sí, ¡pero aun así!', 'Ni a París! Bé, sí, però vaja!'], 3, 'l', 'tourist', '', 'La mauvaise foi, puis la lucidité, en moins de trois secondes.'],
   ['etoile', 'Une étoile ! Je mets une seule étoile !', ['La vengeance du vacancier', 'One star! I’m giving this one star!', '¡Una estrella! ¡Le pongo una estrella!', 'Una estrella! Hi poso una estrella!'], 2, 'e', 'tourist', 'repeat terrace', '« Ville charmante mais les trottinettes sont trop dures. »'],
   ['gaufres', 'Moule à gaufres !', ['Emprunté à un capitaine barbu', 'Waffle iron!', '¡Molde de gofres!', 'Motlle de gofres!'], 2, 'l', 'tourist', 'fall', 'Vu l’état du sol après ta chute, le gaufrage est réussi.'],
+  ['cornichon', 'Espèce de cornichon !', ['Espèce de cornichon !', 'You gherkin!', '¡Pedazo de pepinillo!', 'Tros de cogombret!'], 2, 'c', 'tourist'],
+  ['buse', 'Triple buse !', ['Triple idiot !', 'You triple buzzard!', '¡Triple merluzo!', 'Triple gamarús!'], 3, 'r', 'tourist'],
+  ['banane', 'Eh, banane !', ['Eh, idiot !', 'Oi, banana!', '¡Eh, plátano!', 'Ei, plàtan!'], 2, 'c', 'tourist party'],
+  ['dimanche', 'Chauffard du dimanche !', ['Conducteur du dimanche !', 'Sunday driver!', '¡Dominguero!', 'Dominguer!'], 3, 'c', 'tourist business'],
+  ['frein', 'Et le frein, c’est pour décorer ?', ['Freine, enfin !', 'Are those brakes just for show?', '¿Y el freno, es de adorno?', 'I el fre, és de decoració?'], 3, 'c', 'tourist business'],
+  ['baguette', 'Ma baguette ! T’as roulé sur ma baguette !', ['Un drame national !', 'My baguette! You rode over my baguette!', '¡Mi baguette! ¡Me la has atropellado!', 'La meva baguet! Me l’has atropellada!'], 4, 'e', 'tourist'],
+  ['petites_roues', 'Remets tes petites roues !', ['Retourne apprendre !', 'Put your stabilisers back on!', '¡Ponte otra vez los ruedines!', 'Torna a posar-te les rodetes!'], 3, 'r', 'tourist sport', 'bike'],
+  ['pignouf', 'Quel pignouf !', ['Quel malotru !', 'What a lout!', '¡Menudo patán!', 'Quin pocavergonya!'], 2, 'r', 'tourist business'],
+  ['cretin', 'Crétin des Alpes !', ['Idiot de montagne !', 'You Alpine cretin!', '¡Cretino de los Alpes!', 'Cretí dels Alps!'], 4, 'r', 'tourist'],
 ])
 const EN = rows('en', [
   ['muppet', 'You absolute muppet!', ['Espèce de guignol !', 'British for beginners', '¡Pedazo de payaso!', 'Tros de ninot!'], 2, 'c', 'tourist party', '', 'L’insulte anglaise de base : ça sonne gentil, ça ne l’est pas.'],
@@ -181,6 +222,15 @@ const EN = rows('en', [
   ['haporth', 'You daft ha’p’orth!', ['Grand bêta à deux sous !', 'Half a penny’s worth of daftness', '¡Tontorrón de medio penique!', 'Beneit de mig penic!'], 1, 'l', 'tourist', '', '« Halfpennyworth » : tu vaux un demi-penny de bêtise. Tendresse du nord de l’Angleterre.'],
   ['tour', 'Nobody said the walking tour was full contact!', ['Personne n’avait dit que la visite guidée était un sport de combat !', 'Tips not included', '¡Nadie dijo que la visita guiada era deporte de contacto!', 'Ningú no va dir que la visita guiada fos esport de contacte!'], 5, 'e', 'tourist'],
   ['jackass', 'Hey! Jackass!', ['Hé ! Bourrique !', 'With a baseball cap', '¡Eh! ¡Imbécil!', 'Ei! Ruc!'], 4, 'c', 'tourist sport'],
+  ['pillock', 'You total pillock!', ['Quel abruti fini !', 'A complete idiot!', '¡Eres un completo idiota!', 'Ets un ase complet!'], 3, 'c', 'tourist party'],
+  ['spanner', 'Oi, you spanner!', ['Hé, espèce de clé à molette !', 'Hey, you tool!', '¡Eh, pedazo de llave inglesa!', 'Ei, tros de clau anglesa!'], 2, 'c', 'tourist party'],
+  ['walnut', 'Use your brakes, you walnut!', ['Freine, espèce de noix !', 'Slow down, you nut!', '¡Frena, pedazo de nuez!', 'Frena, tros de nou!'], 3, 'c', 'tourist sport'],
+  ['doughnut', 'Absolute doughnut!', ['Quel beignet !', 'A perfect fool!', '¡Menudo dónut!', 'Quin bunyol!'], 2, 'c', 'tourist party'],
+  ['ice_cream', 'My ice cream! You monster!', ['Ma glace ! Espèce de monstre !', 'Two scoops, gone!', '¡Mi helado! ¡Monstruo!', 'El meu gelat! Monstre!'], 3, 'r', 'tourist'],
+  ['yesterday', 'Did you learn to ride yesterday?', ['T’as appris à rouler hier ?', 'A beginner, clearly!', '¿Aprendiste a montar ayer?', 'En vas aprendre ahir?'], 3, 'c', 'tourist sport', 'bike'],
+  ['holiday', 'I’m on holiday, you lunatic!', ['Je suis en vacances, espèce de malade !', 'I came here to relax!', '¡Estoy de vacaciones, lunático!', 'Estic de vacances, llunàtic!'], 4, 'c', 'tourist'],
+  ['review', 'That’s going in my review!', ['Ça, je le mets dans mon avis !', 'One star, at best!', '¡Esto lo pongo en mi reseña!', 'Això ho poso a la ressenya!'], 2, 'r', 'tourist', 'repeat'],
+  ['wombat', 'You clumsy wombat!', ['Espèce de wombat maladroit !', 'A large furry fool!', '¡Uómbat patoso!', 'Uombat maldestre!'], 3, 'e', 'tourist'],
 ])
 const DE = rows('de', [
   ['vollpfosten', 'Du Vollpfosten!', ['Espèce de poteau plein !', 'You plank!', '¡Poste macizo!', 'Tros de pal massís!'], 5, 'c', 'tourist party', '', 'Plus dense qu’un poteau creux. L’allemand est une langue précise.'],
@@ -190,6 +240,12 @@ const DE = rows('de', [
   ['radweg', 'Da drüben ist der Radweg, Sie Pfeife!', ['La piste cyclable est là-bas, espèce de pipe !', 'The bike lane is over there, you pillock!', '¡El carril bici está allí, so memo!', 'El carril bici és allà, tros de xiulet!'], 2, 'r', 'tourist sport', 'sidewalk bike'],
   ['blodmann', 'Blödmann!', ['Imbécile !', 'You prat!', '¡Tonto!', 'Beneit!'], 2, 'c', 'tourist party'],
   ['vorfahrt', 'Ich habe Vorfahrt! Ich habe immer Vorfahrt!', ['J’ai la priorité ! J’ai toujours la priorité !', 'I have right of way! Always!', '¡Tengo prioridad! ¡Siempre tengo prioridad!', 'Tinc prioritat! Sempre tinc prioritat!'], 3, 'e', 'tourist business'],
+  ['tomaten', 'Haben Sie Tomaten auf den Augen?', ['Vous avez des tomates sur les yeux ?', 'Have you got tomatoes on your eyes?', '¿Tiene tomates en los ojos?', 'Que té tomàquets als ulls?'], 3, 'r', 'tourist business'],
+  ['pappnase', 'Sie Pappnase!', ['Espèce de nez en carton !', 'You cardboard nose!', '¡Nariz de cartón!', 'Nas de cartró!'], 2, 'c', 'tourist business'],
+  ['hohlbirne', 'Du Hohlbirne!', ['Tête creuse !', 'You hollow pear!', '¡Cabeza hueca!', 'Cap buit!'], 3, 'c', 'tourist party'],
+  ['gehts_noch', 'Geht’s noch?', ['Ça va pas, non ?', 'Are you out of your mind?', '¿Pero qué te pasa?', 'Però què et passa?'], 2, 'c', 'tourist sport party', 'near'],
+  ['nachspiel', 'Das wird ein Nachspiel haben!', ['Ça ne va pas se passer comme ça !', 'You haven’t heard the last of this!', '¡Esto no va a quedar así!', 'Això no quedarà així!'], 4, 'r', 'tourist business', 'repeat'],
+  ['sandalen', 'Meine Sandalen! Die waren neu!', ['Mes sandales ! Elles étaient neuves !', 'My sandals! They were new!', '¡Mis sandalias! ¡Eran nuevas!', 'Les meves sandàlies! Eren noves!'], 3, 'e', 'tourist'],
 ])
 const IT = rows('it', [
   ['cavolo', 'Ma che cavolo fai?', ['Mais qu’est-ce que tu fous, nom d’un chou ?', 'What the cabbage are you doing?', '¿Pero qué narices haces?', 'Però què carai fas?'], 2, 'c', 'tourist party', 'near', '« Cavolo », le chou, remplace un mot nettement moins végétal.'],
@@ -199,6 +255,12 @@ const IT = rows('it', [
   ['volpe', 'Ma chi ti ha dato la patente? Il Gatto e la Volpe?', ['Qui t’a donné le permis ? Le Chat et le Renard ?', 'Who gave you your licence? The Cat and the Fox?', '¿Quién te dio el carné? ¿El Gato y el Zorro?', 'Qui t’ha donat el carnet? El Gat i la Guineu?'], 4, 'l', 'tourist', '', 'Les deux escrocs de Pinocchio. Culture et mauvaise humeur.'],
   ['paese', 'Va’ a quel paese!', ['Va dans ce pays-là !', 'Go to that country!', '¡Vete a tomar viento!', 'Ves a escampar la boira!'], 3, 'r', 'tourist', 'repeat', 'Quel pays ? On ne le précise jamais. Mais on sait où c’est.'],
   ['miseria', 'Porca miseria!', ['Misère de misère !', 'Pig misery!', '¡Maldita sea!', 'Maleït sia!'], 2, 'c', 'tourist elder', 'fall near'],
+  ['scemo', 'Ma sei scemo?', ['Mais t’es idiot ?', 'Are you stupid?', '¿Pero eres tonto?', 'Però que ets ximple?'], 3, 'c', 'tourist party local'],
+  ['testa_cavolo', 'Testa di cavolo!', ['Tête de chou !', 'Cabbage-head!', '¡Cabeza de col!', 'Cap de col!'], 3, 'c', 'tourist party'],
+  ['disgraziato', 'Vai piano, disgraziato!', ['Va doucement, malheureux !', 'Slow down, you wretch!', '¡Ve despacio, desgraciado!', 'Ves a poc a poc, desgraciat!'], 4, 'c', 'tourist elder business'],
+  ['imbranato', 'Mamma mia, che imbranato!', ['Oh là là, quel empoté !', 'Good grief, what a klutz!', '¡Madre mía, qué patoso!', 'Mare meva, quin sapastre!'], 2, 'c', 'tourist elder'],
+  ['gelato', 'Il mio gelato! Assassino!', ['Ma glace ! Assassin !', 'My ice cream! Murderer!', '¡Mi helado! ¡Asesino!', 'El meu gelat! Assassí!'], 4, 'r', 'tourist'],
+  ['occhi', 'Ma gli occhi li hai comprati al mercato?', ['Tes yeux, tu les as achetés au marché ?', 'Did you buy those eyes at the market?', '¿Los ojos los compraste en el mercadillo?', 'Els ulls te’ls vas comprar al mercat?'], 4, 'e', 'tourist business'],
 ])
 
 export const INSULTS: Insult[] = [...CA, ...ES, ...FR, ...EN, ...DE, ...IT]
@@ -275,6 +337,29 @@ export const LINES: StreetLine[] = [
     ['8', ['Et la caution de la trottinette, elle est où ?', 'There goes the scooter deposit.', 'Adiós a la fianza del patinete.', 'Adéu a la fiança del patinet.']],
   ]),
   ...rider('player_hit', [['1', ['Pardon ! Pardon pardon pardon !', 'Sorry! Sorry sorry sorry!', '¡Perdón! ¡Perdón, perdón!', 'Perdó! Perdó, perdó!']], ['2', ['Désolé ! Les freins sont en option !', 'Sorry! Brakes are optional!', '¡Lo siento! ¡Los frenos son opcionales!', 'Ho sento! Els frens són opcionals!']], ['3', ['Oups ! Perdó ! Perdón ! Sorry !', 'Oops! Perdó! Perdón! Pardon!', '¡Uy! ¡Perdó! ¡Pardon! ¡Sorry!', 'Ui! Perdón! Pardon! Sorry!']]]),
+  // what the rider answers to somebody who insults him: only things that a rider would say to a pedestrian
+  ...rider('player_answer', [
+    ['1', ['Et la sonnette, tu l’as prise pour un marchand de glaces ?', 'What did you think the bell was, an ice cream van?', '¿Y el timbre qué creías que era, el de los helados?', 'I el timbre, què et pensaves que era, el dels gelats?']],
+    ['2', ['Regarde devant toi, pas ton téléphone !', 'Eyes up! The phone can wait!', '¡Mira al frente y no al móvil!', 'Mira endavant i no el mòbil!']],
+    ['3', ['T’es pas un piéton, t’es un rond-point !', 'You’re not a pedestrian, you’re a roundabout!', '¡Tú no eres un peatón, eres una rotonda!', 'Tu no ets un vianant, ets una rotonda!']],
+    ['4', ['Bouge de là, statue de la Rambla !', 'Move it, you living statue!', '¡Muévete, estatua de la Rambla!', 'Mou-te, estàtua de la Rambla!']],
+    ['5', ['Même une tortue l’aurait évité !', 'A tortoise would have dodged that!', '¡Una tortuga lo habría esquivado!', 'Una tortuga ho hauria esquivat!']],
+    ['6', ['Range ta langue, elle traîne dans mes roues !', 'Mind your tongue, it’s caught in my wheels!', '¡Recoge la lengua, que se me enreda en las ruedas!', 'Recull la llengua, que se m’enreda a les rodes!']],
+    ['7', ['Moi au moins, j’ai un casque !', 'At least I’m wearing a helmet!', '¡Yo al menos llevo casco!', 'Jo almenys porto casc!']],
+    ['8', ['Plus fort, on t’entend pas au Tibidabo !', 'Louder! They can’t hear you up on Tibidabo!', '¡Más alto, que en el Tibidabo no te oyen!', 'Més fort, que al Tibidabo no et senten!']],
+    ['9', ['Les plaintes, c’est à la mairie, guichet douze !', 'Complaints go to city hall, window twelve!', '¡Las quejas, al ayuntamiento, ventanilla doce!', 'Les queixes, a l’ajuntament, finestreta dotze!']],
+    ['10', ['Quel cinéma ! Le Barça va te recruter !', 'What a dive! Barça will sign you!', '¡Qué teatro! ¡Te va a fichar el Barça!', 'Quin teatre! Et fitxarà el Barça!']],
+    ['11', ['Et toi, t’as le permis de marcher ?', 'Who gave you a walking licence?', '¿Y a ti quién te ha dado el carné de peatón?', 'I a tu qui t’ha donat el carnet de vianant?']],
+    ['12', ['Je freine pour les pigeons, pas pour les cloches !', 'I brake for pigeons, not for plonkers!', '¡Yo freno por las palomas, no por los merluzos!', 'Jo freno pels coloms, no pels capsigranys!']],
+    ['13', ['Mets ton clignotant quand tu changes de trottoir !', 'Try indicating before you change direction!', '¡Pon el intermitente cuando cambies de acera!', 'Posa l’intermitent quan canviïs de vorera!']],
+    ['14', ['Rentre chez toi, ta soupe refroidit !', 'Go home, your soup’s getting cold!', '¡Vete a casa, que se te enfría la sopa!', 'Ves a casa, que se’t refreda l’escudella!']],
+    ['15', ['T’insultes comme un GPS : toujours trop tard !', 'You insult like a satnav: always too late!', '¡Insultas como un GPS: siempre tarde!', 'Insultes com un GPS: sempre tard!']],
+    ['16', ['C’est tout ? Ma grand-mère insulte mieux que ça !', 'Is that all? My gran swears better than that!', '¿Eso es todo? ¡Mi abuela insulta mejor!', 'Això és tot? La meva àvia insulta millor!']],
+    ['17', ['Désolé, j’écoute que les gens qui ont des roues !', 'Sorry, I only listen to people with wheels!', '¡Lo siento, solo escucho a gente con ruedas!', 'Ho sento, només escolto gent amb rodes!']],
+    ['18', ['Pousse-toi, j’ai pas toute la journée !', 'Shift! I haven’t got all day!', '¡Aparta, que no tengo todo el día!', 'Aparta, que no tinc tot el dia!']],
+    ['19', ['Achète-toi des yeux !', 'Buy yourself some eyes!', '¡Cómprate unos ojos!', 'Compra’t uns ulls!']],
+    ['20', ['Tu marches en zigzag et c’est moi le danger ?', 'You walk in zigzags and I’m the menace?', '¡Andas haciendo eses y el peligro soy yo!', 'Camines fent esses i el perill soc jo!']],
+  ]),
   ...rider('player_water', [['1', ['Elle est froide ! Elle est froide !', 'It’s cold! It’s cold!', '¡Está fría! ¡Está fría!', 'És freda! És freda!']], ['2', ['Au moins, il n’y a pas de piétons.', 'At least there are no pedestrians.', 'Al menos no hay peatones.', 'Almenys no hi ha vianants.']]]),
   ...lines('courtesy', 'ca', [['1', 'Passa, passa!', ['Passe, passe !', 'Go ahead!', '¡Pasa, pasa!', 'Passa, passa!']], ['2', 'Gràcies, maco!', ['Merci, mon grand !', 'Thanks, dear!', '¡Gracias, majo!', 'Gràcies, maco!']], ['3', 'Mira, un que frena! Un miracle!', ['Tiens, un qui freine ! Un miracle !', 'Look, one that brakes! A miracle!', '¡Mira, uno que frena! ¡Un milagro!', 'Mira, un que frena!']]]),
   ...lines('courtesy', 'es', [['1', '¡Gracias, guapo!', ['Merci, beau gosse !', 'Thanks, handsome!', '¡Gracias, guapo!', 'Gràcies, maco!']], ['2', '¡Así da gusto!', ['Ça fait plaisir !', 'Now that’s nice!', '¡Así da gusto!', 'Així fa goig!']]]),
@@ -310,9 +395,22 @@ export interface PickOpts {
   rand: () => number
   /** lines that make no sense for this person */ not?: Set<string>
 }
+/** Insults of the album that also work in the mouth of the rider. All the others are complaints about a rider: he never says them. */
+const RIDER_OK: Partial<Record<Lang, string>> = {
+  ca: 'malparit quoniam capsigrany cap_de_suro ves_a_cagar cagar_via que_et_bombin torracollons gamarus bocamoll tros_ase ruc_encarrec somiatruites pastar_fang escampar_boira setciencies moniato bon_vent pomes_agres llepafils carallot carbassa soca conill enze',
+  es: 'gilipollas capullo soplagaitas mamarracho tontolaba cantamananas bellota merluzo cenutrio percebe berzotas melon chorlito esparragos porra morcilla saco pires contrabando abundio hervor calcetin abrazafarolas zopenco tarugo cebollino punetas chaleco compre',
+  fr: 'bourricot andouille abruti patate connard oeuf gaufres cornichon buse banane pignouf cretin', en: 'muppet wanker plonker numpty haporth jackass pillock spanner doughnut wombat',
+}
+/** What the rider answers, in his language: two times out of three a line of his own */
+export function pickAnswer(lang: Lang, rand: () => number): Insult | StreetLine {
+  if (rand() < .67) return pickLine('player_answer', rand, lang); const ok = new Set((RIDER_OK[lang] ?? '').split(' ').map(i => `${lang}_${i}`)), P = INSULTS.filter(i => ok.has(i.id)), fresh = P.filter(i => !recent.includes(i.id)), src = fresh.length ? fresh : P; if (!src.length) return pickLine('player_answer', rand, lang)
+  const l = src[Math.floor(rand() * src.length)]; recent.push(l.id); while (recent.length > MEMORY) recent.shift(); return l
+}
+/** nobody repeats one of the last lines heard */
+const MEMORY = 30
 const recent: string[] = []
 const speaks = (i: Insult, a: string) => i.who.includes(a as Archetype)
-/** Weighted choice: right person, right language, level close to the impact, matching context, unseen first, never one of the last 12 heard. */
+/** Weighted choice: right person, right language, level close to the impact, matching context, unseen first, never one of the last ones heard. */
 export function pickInsult(o: PickOpts): Insult {
   const lang = o.lang ?? pickLang(o.archetype as Archetype, o.rand), lv = speedLevel(o.speed), ctx = new Set(([] as InsultContext[]).concat(o.context ?? []))
   const seen = (id: string) => (o.seenCounts instanceof Map ? o.seenCounts.get(id) : o.seenCounts?.[id]) ?? 0
@@ -327,14 +425,14 @@ export function pickInsult(o: PickOpts): Insult {
   }
   let r = o.rand() * total, pick = pool[pool.length - 1]
   for (let j = 0; j < pool.length; j++) if ((r -= w[j]) <= 0) { pick = pool[j]; break }
-  recent.push(pick.id); if (recent.length > 12) recent.shift()
+  recent.push(pick.id); while (recent.length > MEMORY) recent.shift()
   return pick
 }
 /** Any non collected line: police, taxi, near miss, scream... Falls back on another language when that one has none. */
 export function pickLine(kind: LineKind, rand: () => number, lang?: Lang): StreetLine {
   const all = LINES.filter(l => l.kind === kind), pool = lang ? all.filter(l => l.lang === lang) : all, src = pool.length ? pool : all
   let p = src[Math.floor(rand() * src.length)]
-  for (let k = 0; k < 4 && recent.includes(p.id) && src.length > 1; k++) p = src[Math.floor(rand() * src.length)]
-  recent.push(p.id); if (recent.length > 12) recent.shift()
+  for (let k = 0; k < 12 && recent.includes(p.id) && src.length > 1; k++) p = src[Math.floor(rand() * src.length)]
+  recent.push(p.id); while (recent.length > MEMORY) recent.shift()
   return p
 }

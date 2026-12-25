@@ -49,7 +49,7 @@ export class People {
   adopt(p: Person) { if (!p.on || !p.keep) return; p.keep = false; this.guests--; this.count++; p.clip = 'walk'; p.vw = 1.3; if (p.st !== DOLL) this.toWalk(p) }
   // ---- population
   private place(any: boolean): boolean {
-    const E = this.E, W = this.W, r = E.r, run = !any && E.speed > 3 && r() < .6, a = run ? Math.atan2(E.vz, E.vx) + r.range(-.5, .5) : r() * 6.283, d = run ? r.range(80, 160) : Math.pow(r(), .8) * 112, x = E.px + Math.cos(a) * d, z = E.pz + Math.sin(a) * d
+    const E = this.E, W = this.W, r = E.r, run = !any && E.speed > 3 && r() < .6, a = run ? Math.atan2(E.vz, E.vx) + r.range(-.5, .5) : r() * 6.283, d = run ? r.range(80, 160) : Math.pow(r(), .95) * 105, x = E.px + Math.cos(a) * d, z = E.pz + Math.sin(a) * d
     if (r() < .20) { const c = this.spots.get(sk(x, z)); if (c) { const s = c[Math.floor(r() * c.length)]; if (!s.used && this.free(s.x, s.z, any) && this.atSpot(s)) return true } }
     let e = -1, n = 0; W.near(x, z, 12, q => { if (W.K[q] === CROSS || W.L[q] < 2) return; const w = W.L[q] * (W.K[q] === PED ? 2.4 : W.K[q] === PATH ? .45 : 1); if (r() * (n += w) < w) e = q }); if (e < 0) return false
     const s = r() * W.L[e], from = r() < .5 ? W.A[e] : W.B[e]; this.carrot(e, from, s, r.range(-.5, .95)); const px = this.cx, pz = this.cz; if (!this.free(px, pz, any)) return false; if (r() > crowdAt(px, pz, E.game.hour, 1) / 1.1) return false

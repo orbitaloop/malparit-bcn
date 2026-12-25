@@ -21,11 +21,14 @@ export class Vehicle implements Unit {
   rider: Person | null = null; helmet = -1; hx = 0; hy = 0; hz = 0; cyc: CycleKind | null = null; down = 0; clip = ''
 }
 const POSE: VehiclePose = { pitch: 0, roll: 0, steer: 0, wheelAngle: 0, brake: 0, blinkL: false, blinkR: false }
-const CAP: Record<string, number> = { low: 30, medium: 56, high: 84, ultra: 104 }
+const CAP: Record<string, number> = { low: 64, medium: 92, high: 124, ultra: 145 }
+/** traffic is kept within this distance of the player: closer on a phone, where the cars far away are not seen anyway */
+const REACH: Record<string, number> = { low: 175, medium: 205, high: 230, ultra: 250 }
 const LINE = 3.9
 export class Traffic {
   readonly vehicles: Vehicle[] = []; private pool: Vehicle[] = []; /** police cars, set by the police */ others: Unit[] = []; max: number; target = 0; cycles = 0; readonly stats = { vehicles: 0, moving: 0, honks: 0, overtakes: 0, spawned: 0, stuckGone: 0, near: 0, sense: 0 }; enabled = true
   private frame = 0; private fill = true; private walkers: Person[] = []; private data!: CharData; private heads = new Map<string, { x: number; y: number; z: number }>(); private lastShout = -9; /** told when the player cuts, brushes or touches a vehicle */ onTouch: ((c: Vehicle, speed: number) => void)[] = []
+  private get reach() { return REACH[this.E.ctx.quality] ?? 205 }
   constructor(private E: Env, readonly fleet: Fleet, readonly R: Roads, private S: Signals, private P: People, private X: Reactions, private helmets: Helmets, private bikes: Cycles | null) { this.max = CAP[E.ctx.quality] ?? 52; void loadCharData().then(d => { this.data = d }); P.danger = (x, z) => this.danger(x, z) }
   // ---- creation
   private pickType(D: Dir): string {
@@ -36,10 +39,10 @@ export class Traffic {
   private free(x: number, z: number, r: number) { for (const o of this.vehicles) if (Math.hypot(o.x - x, o.z - z) < r + o.L / 2) return false; for (const o of this.others) if (Math.hypot(o.x - x, o.z - z) < r + o.L / 2) return false; return true }
   /** a new vehicle out of sight. any: everywhere, after a teleport */
   private spawn(any: boolean): boolean {
-    const E = this.E, r = E.r, R = this.R, sp = E.speed || 1, ahead = E.speed > 3 && r.chance(.6), a = ahead ? Math.atan2(E.vx, E.vz) + r.range(-.7, .7) : r() * 6.283, d = any ? 12 + Math.sqrt(r()) * 185 : r.range(70, 245), x = E.px + Math.sin(a) * d, z = E.pz + Math.cos(a) * d; void sp
+    const E = this.E, r = E.r, R = this.R, sp = E.speed || 1, ahead = E.speed > 3 && r.chance(.6), a = ahead ? Math.atan2(E.vx, E.vz) + r.range(-.7, .7) : r() * 6.283, d = any ? 12 + Math.sqrt(r()) * this.reach * .74 : r.range(66, this.reach), x = E.px + Math.sin(a) * d, z = E.pz + Math.cos(a) * d; void sp
     const k = R.pick(x, z, r); if (k < 0) return false; const D = R.dirs[k]; if (!D || D.dead || D.L < 16 || D.kmh < 25 && r() > .04 || R.narrow(D) && r() > .14) return false; if (r() > (D.lanes + .4) * (D.kmh >= 40 ? 1 : .5) / 4.4) return false; if (r() < (any ? .9 : .85) && !E.los(E.px, E.pz, x, z)) return false
     const cyc = !!this.bikes && this.cycles < 7 && r() < .16 && D.kmh < 60, dbl = !cyc && !any && D.lanes >= 2 && D.L > 60 && E.game.hour > 7 && E.game.hour < 21 && r() < .09 && this.count(1) < 3 || !cyc && any && D.lanes >= 2 && D.L > 60 && r() < .10 && this.count(1) < 3
-    const lane = cyc ? -1 : dbl ? D.lanes - 1 : r.int(D.lanes), u = r.range(5, D.L - 5), o = R.offset(D, lane), q = R.point(D, u), px = q.x - Math.cos(q.yaw) * o, pz = q.z + Math.sin(q.yaw) * o, yaw = q.yaw, dd = E.dist(px, pz); if (dd < (any ? 14 : 62) || dd > 250) return false; if (!any && dd < 205 && E.sees(px, pz, 3)) return false
+    const lane = cyc ? -1 : dbl ? D.lanes - 1 : r.int(D.lanes), u = r.range(5, D.L - 5), o = R.offset(D, lane), q = R.point(D, u), px = q.x - Math.cos(q.yaw) * o, pz = q.z + Math.sin(q.yaw) * o, yaw = q.yaw, dd = E.dist(px, pz); if (dd < (any ? 14 : 62) || dd > this.reach + 5) return false; if (!any && dd < 205 && E.sees(px, pz, 3)) return false
     if (dbl) for (const s of D.stops) if (Math.abs(s.u - u) < 22) return false; const type = cyc ? 'cyc' : dbl ? 'van' : this.pickType(D); return !!this.make(type, D, lane, u, px, pz, yaw, dbl)
   }
   private count(role: number) { let n = 0; for (const v of this.vehicles) if (v.role === role) n++; return n }
@@ -74,7 +77,7 @@ export class Traffic {
     const E = this.E, P = c.path, half = c.L / 2, front = c.s + half, look = 14 + c.v * 3.2; this.stats.sense++; let gap = 999, lv = 0, lead: Unit | null = null, isP = false
     const off = c.offT, check = (o: Unit) => {
       const dx = o.x - c.x, dz = o.z - c.z, d2 = dx * dx + dz * dz, R = look + half + o.L; if (d2 > R * R) return; const f = P.find(o.x, o.z, c.s, look + o.L); if (f.s <= c.s + .1) return; const dy = o.yaw - f.yaw, sn = Math.abs(Math.sin(dy)), cs = Math.cos(dy), hw = sn * o.L / 2 + Math.abs(cs) * o.W / 2, hl = Math.abs(cs) * o.L / 2 + sn * o.W / 2, lat = Math.abs(f.side - off)
-      if (lat > c.W / 2 + hw + (c.moto || c.cyc ? .12 : .28)) return; const g = f.s - hl - front; if (g < -half - hl) return; if (c.ghost > 0 && sn > .4) return
+      if (lat > c.W / 2 + hw + (c.moto || c.cyc ? .12 : .28)) return; const g = f.s - hl - front; if (g < -half - hl) return; if (c.ghost > 0 && sn > (c.stuck > 14 ? .12 : .4)) return
       // two vehicles that wait for each other: the first born goes
       const ov = (o as Vehicle).lead === c && o.v < .4 && c.v < .4; if (ov && c.n < ((o as Vehicle).n ?? 0)) return; const vv = o.v * cs; if (g - Math.max(0, vv) * .4 < gap - Math.max(0, lv) * .4) { gap = g; lv = Math.max(0, vv); lead = o; isP = false }
     }
@@ -120,7 +123,7 @@ export class Traffic {
     if (this.fill && this.data) { this.fill = false; for (let i = V.length - 1; i >= 0; i--) if (E.dist(V[i].x, V[i].z) > 200) this.remove(V[i]); for (let k = 0; k < 2600 && V.length < this.target; k++) this.spawn(true); for (let k = 0; k < 40; k++) this.settle(1 / 10, k % 3 === 0) } else if (V.length < this.target && this.data) for (let k = 0; k < 6; k++) if (this.spawn(false)) break
     if (this.frame % 6 === 0) { this.walkers.length = 0; const g = E.game.ground; for (const p of this.P.all) if (p.on && p.st !== RIDE && p.dist < 130) { const k = g.code(p.x, p.z) & 15; if (k === 1 || k === 3 || k === 4 || p.st === DOLL) this.walkers.push(p) } }
     let mv = 0, near = 0; for (let i = V.length - 1; i >= 0; i--) {
-      const c = V[i], d = c.dist = E.dist(c.x, c.z); if (d < 60) near++; if (c.v > 1) mv++; const m = d < 50 ? 4 : d < 110 ? 7 : 12; if ((this.frame + c.n) % m === 0) { if (d > 268 || d > 125 && (V.length > this.target + 2 || E.speed > 4 && (c.x - E.px) * E.vx + (c.z - E.pz) * E.vz < 0) && !E.sees(c.x, c.z, 3) || d > 105 && c.role === 0 && E.r.chance(.05) && !E.sees(c.x, c.z, 3) && !E.los(E.px, E.pz, c.x, c.z) || c.stuck > 14 && d > 30 && !E.sees(c.x, c.z, 3)) { if (c.stuck > 14) this.stats.stuckGone++; this.remove(c); continue } this.sense(c) }
+      const c = V[i], d = c.dist = E.dist(c.x, c.z); if (d < 60) near++; if (c.v > 1) mv++; const m = d < 50 ? 4 : d < 110 ? 7 : 12; if ((this.frame + c.n) % m === 0) { if (d > this.reach + 22 || d > 125 && (V.length > this.target + 2 || E.speed > 4 && (c.x - E.px) * E.vx + (c.z - E.pz) * E.vz < 0) && !E.sees(c.x, c.z, 3) || d > 105 && c.role === 0 && E.r.chance(.05) && !E.sees(c.x, c.z, 3) && !E.los(E.px, E.pz, c.x, c.z) || c.stuck > 14 && d > (c.stuck > 25 ? 12 : 30) && !E.sees(c.x, c.z, 3)) { if (c.stuck > 14) this.stats.stuckGone++; this.remove(c); continue } this.sense(c) }
       this.drive(c, dt); this.place(c, dt); if (d < 9 && E.riding) this.brush(c)
     }
     this.stats.vehicles = V.length; this.stats.moving = mv; this.stats.near = near

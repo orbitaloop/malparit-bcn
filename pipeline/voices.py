@@ -42,14 +42,14 @@ def cast(l):
         s = "shout"; only = w == ["elder"]; T = [] if only else [("m", m, s), ("f", f, s)]
         if "elder" in w: o = [("of", old(F["f"][0], "f"), s), ("om", old(F["m"][0], "m"), s)]; T += o if only else [o[h // 3 % 2]]
         return T
-    if k.startswith("player"): return [("m", F["m"][0], "talk")]
+    if k.startswith("player"): return [("m", F["m"][0], "shout" if k == "player_answer" else "talk")]
     if k in ("police_chase", "police_down", "police_lost"): return [("p", F["m"][h % 2], "walkie"), ("p", F["f"][0], "walkie")][h % 2:h % 2 + 1]
     if k == "police_fine": return [("m", F["m"][3 % len(F["m"])], "talk"), ("f", F["f"][2], "talk")]
     if k == "police_stop": return [("m", F["m"][0], "shout"), ("f", F["f"][0], "shout")]
     if k == "taxi": return [("m", F["m"][2], "shout"), ("f", F["f"][2], "shout")][:2 if h % 2 else 1]
     if k == "courtesy": return [("of" if h % 2 else "f", old(F["f"][0], "f") if h % 2 else f, "talk"), ("m", m, "talk")]
     return [("m", m, "shout"), ("f", f, "shout")]
-def level(l): return {"insult": l.get("level", 3), "police_stop": 4, "taxi": 4, "waiter": 4, "near": 3, "gasp": 3, "player_fall": 2, "player_hit": 3, "player_water": 4}.get(l["kind"], 2)
+def level(l): return {"insult": l.get("level", 3), "police_stop": 4, "taxi": 4, "waiter": 4, "near": 3, "gasp": 3, "player_fall": 2, "player_hit": 3, "player_answer": 4, "player_water": 4}.get(l["kind"], 2)
 def perform(text, p, style, lv, seed, plainv=False):
     """Piper reading -> acted line. Returns mono at VR."""
     if not have(p["v"]): return None
@@ -169,5 +169,6 @@ def run(J):
 if __name__ == "__main__":
     a = sys.argv[1:]; ids = [x for i, x in enumerate(a) if not x.startswith("--") and (i == 0 or a[i - 1] != "--lang")]; lg = a[a.index("--lang") + 1].split(",") if "--lang" in a else None; WORK.mkdir(parents=True, exist_ok=True); t0 = time.time(); os.environ["OMP_NUM_THREADS"] = "2"
     J = plan(ids, lg); run(J); print(f"{len(J)} takes ready in {time.time() - t0:.0f} s", flush=True)
+    if "--check" in a and not any(m.exists() for m in MODELS): sys.exit("--check needs a whisper.cpp model: WHISPER_MODELS=/path/ggml-large-v3-turbo.bin")
     if "--check" in a: check(J)
     pack()
