@@ -5,6 +5,7 @@ import { EffectComposer, RenderPass, EffectPass, BloomEffect, Effect, BlendFunct
 import { N8AOPostPass } from 'n8ao'
 import { SkySystem, SKY_MAP } from './sky'
 import { LITE, type Quality } from './ctx'
+import { Pace } from './pace'
 
 export interface QualityDef { dpr: number; msaa: number; shadow: number; cascades: number; shadowFar: number; ao: 'Performance' | 'Low' | 'Medium' | 'High' | null; aoHalf: boolean; bloom: boolean; view: number }
 export const QUALITY: Record<Quality, QualityDef> = {
@@ -13,8 +14,9 @@ export const QUALITY: Record<Quality, QualityDef> = {
   high: { dpr: 1.35, msaa: 4, shadow: 2048, cascades: 3, shadowFar: 340, ao: 'Low', aoHalf: true, bloom: true, view: 5200 },
   ultra: { dpr: 2, msaa: 4, shadow: 4096, cascades: 4, shadowFar: 520, ao: 'Medium', aoHalf: false, bloom: true, view: 7000 },
 }
-/** Pixels per point on a phone: 'low' (.8) is a blur on a screen that has three. The engine goes down to 60 % of it by itself when the phone is slow */
-const PHONE_DPR = 1.3
+/** Pixels per point on a phone: its screen has three, and with fewer than two each one shows as a square. A slow phone goes down to FLOOR of it (pace.ts).
+ *  PHONE_MSAA: edges are smoothed even in 'low', half of it with the contact shadows, which double the buffers. PHONE_PX: a tablet has four times the pixels of a phone, not four times the memory */
+const PHONE_DPR = 2, PHONE_MSAA = 4, PHONE_PX = 2.2e6, FLOOR = LITE ? .7 : .6
 const FOG_FRAG = /* glsl */`
 #ifdef MP_ATMOS
 { vec3 vv = vMpW - cameraPosition; float dist = length(vv); vec3 vd = vv/max(dist,1e-3);
@@ -49,7 +51,7 @@ export class Engine {
   readonly renderer: THREE.WebGLRenderer; readonly scene = new THREE.Scene(); readonly camera: THREE.PerspectiveCamera
   readonly sky: SkySystem; csm!: CSM; composer!: EffectComposer; grade = new GradeEffect(); q: QualityDef; quality: Quality
   readonly globals: Record<string, { value: any }>   // uniforms shared by every lit material
-  private lits = new Set<THREE.Material>(); private bloom?: BloomEffect; private ao?: any; private scale = 1; private ema = 16; private cool = 0; dynamic = true; frame = 0
+  private lits = new Set<THREE.Material>(); private bloom?: BloomEffect; private ao?: any; private pace: Pace; dynamic = true; frame = 0
   constructor(parent: HTMLElement, quality: Quality = 'high') {
     this.quality = quality; this.q = QUALITY[quality]
     const r = this.renderer = new THREE.WebGLRenderer({ antialias: false, stencil: false, depth: false, powerPreference: 'high-performance' }); parent.append(r.domElement)
@@ -60,20 +62,21 @@ export class Engine {
     r.shadowMap.enabled = true; r.shadowMap.type = THREE.PCFShadowMap; r.toneMapping = THREE.NoToneMapping; r.info.autoReset = false
     this.camera = new THREE.PerspectiveCamera(62, innerWidth / innerHeight, 0.12, 14000)
     this.sky = new SkySystem(r, this.scene); const { uNight, ...fog } = this.sky.fog; this.globals = { ...fog, uMpNight: uNight, uLampMap: { value: blank() }, uLampBox: { value: new THREE.Vector4(0, 0, 1, 1) }, uMpTime: { value: 0 } }
-    try { this.scale = Math.min(1, Math.max(.6, +(localStorage.getItem('mp.scale') ?? 1) || 1)) } catch { /* private window */ }
+    let k = 1; try { k = +(localStorage.getItem('mp.sharp') ?? 1) || 1; localStorage.removeItem('mp.scale') } catch { /* private window */ } this.pace = new Pace(FLOOR, k); document.addEventListener('visibilitychange', () => this.pace.pause(2))
+    r.domElement.addEventListener('webglcontextlost', () => { try { localStorage.setItem('mp.sharp', String(FLOOR)) } catch { /* private window */ } }) // perhaps too much memory: the next try asks for less
     this.build(); this.setHour(19.2); addEventListener('resize', () => this.resize()); this.resize()
   }
   private build() {
     const q = this.q; this.csm?.remove(); this.csm?.dispose()
     this.csm = new CSM({ camera: this.camera, parent: this.scene, cascades: q.cascades, maxFar: q.shadowFar, mode: 'custom', customSplitsCallback: (n: number, _near: number, _far: number, b: number[]) => { const p = n === 2 ? [0.16, 1] : n === 3 ? [0.055, 0.24, 1] : [0.035, 0.12, 0.38, 1]; b.push(...p) }, shadowMapSize: q.shadow, lightNear: 1, lightFar: 1600, lightMargin: 420, lightDirection: new THREE.Vector3(0, -1, 0), lightIntensity: 1 } as any)
     this.csm.fade = true; this.csm.lights.forEach((l, i) => { l.shadow.normalBias = [0.022, 0.05, 0.16, 0.4][i] * (2048 / q.shadow); l.shadow.bias = [-0.00006, -0.00010, -0.0002, -0.0004][i]; l.shadow.radius = 1.4; l.shadow.map = shadowMap(q.shadow) })
-    this.composer?.dispose(); this.composer = new EffectComposer(this.renderer, { frameBufferType: THREE.HalfFloatType, multisampling: q.msaa, stencilBuffer: false })
+    this.composer?.dispose(); this.composer = new EffectComposer(this.renderer, { frameBufferType: THREE.HalfFloatType, multisampling: LITE ? q.ao ? 2 : PHONE_MSAA : q.msaa, stencilBuffer: false }); if (!q.ao) this.composer.inputBuffer.resolveDepthBuffer = this.composer.outputBuffer.resolveDepthBuffer = false // nobody reads it
     this.composer.addPass(new RenderPass(this.scene, this.camera))
     if (q.ao) { const ao = this.ao = new N8AOPostPass(this.scene, this.camera, innerWidth, innerHeight); Object.assign(ao.configuration, { aoRadius: 2.2, distanceFalloff: 0.6, intensity: 2.6, halfRes: q.aoHalf, gammaCorrection: false, color: new THREE.Color(0.02, 0.022, 0.035) }); ao.setQualityMode(q.ao); this.composer.addPass(ao) } else this.ao = undefined
     if (q.bloom) this.bloom = new BloomEffect({ mipmapBlur: true, luminanceThreshold: 1.6, luminanceSmoothing: 0.6, intensity: 0.55, radius: 0.72, levels: 7 }); if (this.bloom) { const l = (this.bloom as any).luminanceMaterial, f = 'vec4 texel=texture2D(inputBuffer,vUv);'; if (!l.fragmentShader.includes(f)) console.warn('bloom: the shader of postprocessing changed, invalid pixels are not filtered'); l.fragmentShader = l.fragmentShader.replace('void main(){', FINITE + 'void main(){').replace(f, f + 'texel.rgb=mpFinite(texel.rgb);'); l.needsUpdate = true }
     this.composer.addPass(new EffectPass(this.camera, ...(q.bloom ? [this.bloom!] : []), this.grade)); this.renderer.toneMapping = THREE.NoToneMapping
   }
-  setQuality(k: Quality) { this.quality = k; this.q = QUALITY[k]; const m = [...this.lits]; this.build(); this.lits.clear(); for (const x of m) { delete x.userData.mpLit; x.onBeforeCompile = x.userData.mpPrev; this.lit(x); x.needsUpdate = true } this.setHour(this.sky.hour); this.resize() }
+  setQuality(k: Quality) { this.quality = k; this.pace.reset(); this.q = QUALITY[k]; const m = [...this.lits]; this.build(); this.lits.clear(); for (const x of m) { delete x.userData.mpLit; x.onBeforeCompile = x.userData.mpPrev; this.lit(x); x.needsUpdate = true } this.setHour(this.sky.hour); this.resize() }
   /** how far the eye adapts to coloured light: 0 = camera set for noon, 1 = grey is always grey. Without it the hour before sunset is orange paint. */
   wb = .62
   private whiteBalance() {
@@ -96,10 +99,10 @@ export class Engine {
     }
     m.customProgramCacheKey = () => 'mp' + this.q.cascades + key(); return m
   }
-  resize() { const w = innerWidth, h = innerHeight; this.camera.aspect = w / h; this.camera.updateProjectionMatrix(); this.renderer.setPixelRatio(Math.min(LITE ? Math.max(this.q.dpr, PHONE_DPR) : this.q.dpr, devicePixelRatio) * this.scale); this.renderer.setSize(w, h); this.composer.setSize(w, h); this.csm.updateFrustums() }
+  resize() { const w = innerWidth, h = innerHeight; this.camera.aspect = w / h; this.camera.updateProjectionMatrix(); this.renderer.setPixelRatio(Math.min(LITE ? Math.min(Math.max(this.q.dpr, PHONE_DPR), Math.sqrt(PHONE_PX / (w * h))) : this.q.dpr, devicePixelRatio) * this.pace.scale); this.renderer.setSize(w, h); this.composer.setSize(w, h); this.csm.updateFrustums() }
   render(dt: number, t: number) {
     // the resolution changes BEFORE the picture is drawn: resizing empties the canvas, done after it the player saw one blank frame each time
-    if (this.dynamic && dt < 0.2) { this.ema += (dt * 1000 - this.ema) * 0.04; this.cool -= dt; if (this.cool < 0) { if (this.ema > 19.5 && this.scale > 0.6) { this.setScale(this.scale * .85, 2) } else if (this.ema < 11.5 && this.scale < 1) { this.setScale(this.scale * 1.12, 8) } } }
+    if (this.dynamic) { if (this.pace.step(dt)) this.resize(); else if (this.frame % 300 === 0 && this.pace.steady && this.pace.scale !== this.kept) { this.kept = this.pace.scale; try { localStorage.setItem('mp.sharp', this.kept.toFixed(2)) } catch { /* private window */ } } }
     this.frame++; this.sky.update(t); this.globals.uMpTime.value = t; this.grade.uniforms.get('uTime')!.value = t % 60
     this.csm.lights.forEach((l, i) => { if (i >= 2) { l.shadow.autoUpdate = false; l.shadow.needsUpdate = this.frame < 5 || this.frame % 3 === 0 } })
     this.csm.update(); this.renderer.info.reset(); this.composer.render(dt)
@@ -115,9 +118,8 @@ export class Engine {
     for (const [o, v, c] of back) { o.visible = v; o.frustumCulled = c } this.csm.lights.forEach(l => { l.shadow.needsUpdate = true })
     return { kinds: seen.size, programs: this.renderer.info.programs!.length - n0, geometries: this.renderer.info.memory.geometries - g0 }
   }
-  /** each change rebuilds the picture buffers (a small stall): few big steps, and the next game starts with the last good value */
-  private setScale(k: number, wait: number) { this.scale = Math.min(1, Math.max(.6, k)); this.cool = wait; this.resize(); try { localStorage.setItem('mp.scale', this.scale.toFixed(2)) } catch { /* private window */ } }
-  get renderScale() { return this.scale }
+  private kept = 0
+  get renderScale() { return this.pace.scale }
 }
 /** the map three.js would make, with one byte of colour per pixel instead of four: only the depth is read */
 function shadowMap(px: number) {

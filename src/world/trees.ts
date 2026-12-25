@@ -2,6 +2,7 @@
 import * as THREE from 'three'
 import { FullScreenQuad } from 'three/addons/postprocessing/Pass.js'
 import { LITE, type Ctx, type Quality } from '../core/ctx'
+import { smooth } from '../core/ctx'
 import type { CityGround } from './ground'
 import { decode, free, inTurn, layerTexture } from './pictures'
 import { buildModels, type TreeModel } from './trees-build'
@@ -81,7 +82,7 @@ export class Trees {
     return new Trees(ctx, ground, cull, bin, A, B)
   }
   private cardMaterial(lod: number) {
-    const m = new THREE.MeshStandardMaterial({ roughness: .62, side: THREE.DoubleSide }); m.alphaToCoverage = this.ctx.quality !== 'low'; const u = this.u
+    const m = new THREE.MeshStandardMaterial({ roughness: .62, side: THREE.DoubleSide }); m.alphaToCoverage = smooth(this.ctx.quality); const u = this.u
     m.onBeforeCompile = s => {
       Object.assign(s.uniforms, u)
       s.vertexShader = s.vertexShader.replace('#include <common>', `#include <common>\n${VERT}\nvarying vec3 vTuv, vWn, vTint; varying vec4 vTd; `)
@@ -127,7 +128,7 @@ export class Trees {
       vec3 imp(vec3 V, vec2 q){ int v = int(iB.w+.5); float R = uDim[v].x, H = uDim[v].y, el = asin(clamp(V.y,-1.,1.)); float e = el<.218?0.:el<.654?1.:el<1.13?2.:3.; float ea = e<.5?0.:e<1.5?.43633:e<2.5?.87266:1.39626; float az = atan(V.x,V.z); float a = (az-iA.w)*${(AZ / 6.2831853).toFixed(6)}+${AZ * 4}.; vI = vec4(floor(a), fract(a), e, iB.w);
         vec3 D = vec3(sin(az)*cos(ea),sin(ea),cos(az)*cos(ea)), X = vec3(cos(az),0.,-sin(az)), Y = cross(D,X); float hh = H*.52*cos(ea)*iB.y+R*sin(ea)*iB.x; vF.xy = q*.5+.5; return iA.xyz+vec3(iC.x*.7,H*.5*iB.y,iC.y*.7)+X*q.x*R*iB.x+Y*q.y*hh; }`
     const F = /* glsl */`uniform sampler2DArray uIA, uIN; varying vec4 vF; flat varying vec4 vI; vec2 fr(float a){ return (vec2(mod(a,${AZ}.),vI.z)+clamp(vF.xy,.008,.992))/vec2(${AZ}.,${EL.length}.); }`
-    const m = new THREE.MeshStandardMaterial({ roughness: .8, side: THREE.DoubleSide }); m.alphaToCoverage = this.ctx.quality !== 'low'; const u = this.u
+    const m = new THREE.MeshStandardMaterial({ roughness: .8, side: THREE.DoubleSide }); m.alphaToCoverage = smooth(this.ctx.quality); const u = this.u
     m.onBeforeCompile = s => {
       Object.assign(s.uniforms, u)
       s.vertexShader = s.vertexShader.replace('#include <common>', `#include <common>\n${V}\nvarying vec3 vTint; flat varying vec2 vYw;`).replace('#include <begin_vertex>', `vec3 transformed; float ds = distance(uEye.xz,iA.xz); vF = vec4(0.); if(iC.w<=1.||ds>uFarT) transformed = vec3(0.,-1e4,0.); else { vec3 C = iA.xyz+vec3(0.,uDim[int(iB.w+.5)].y*.5*iB.y,0.); transformed = imp(normalize(uEye-C), position.xy); vF.z = 2.-iC.w; vF.w = 1.-smoothstep(uFarT*.8,uFarT,ds); } vYw = vec2(cos(iA.w),sin(iA.w)); vTint = vec3(.90+.24*fract(iB.z*7.31), .90+.18*fract(iB.z*3.17), .86+.22*fract(iB.z*11.7));`).replace('uniform vec3 uEye;', 'uniform vec3 uEye; uniform float uFarT;')

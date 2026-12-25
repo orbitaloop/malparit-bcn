@@ -1,6 +1,7 @@
 /** One material for all the street furniture and loose props: vertex colours, atlas, dirt, lights at night, ray traced metro stairs. */
 import * as THREE from 'three'
 import type { Ctx } from '../core/ctx'
+import { smooth } from '../core/ctx'
 import type { Layout } from './furniture-inst'
 import { drawAtlas } from './furniture-atlas'
 /** furniture: x y z yaw | scale seed state tint */
@@ -16,7 +17,7 @@ const FLAP = `if(aMt.z>13.5){ float sd = aMt.z<14.5?1.:-1.; float an = iS.x>0.? 
 export const floatTime = { value: 0 }
 const FLOAT = `if(aMt.z>15.5){ float f1 = uFl*.95+iP.x*.31+iP.z*.23, f2 = uFl*.7+iP.x*.17-iP.z*.29; float ro = .032*sin(f1), pi_ = .012*sin(f2); pL.x -= pL.y*ro; pL.z += pL.y*pi_; pL.y += .05*sin(f2*1.2)+pL.x*ro-pL.z*pi_; }`
 export function furnitureMaterial(ctx: Ctx, quat: boolean) {
-  const m = new THREE.MeshStandardMaterial({ roughness: 1, metalness: 1 }); m.alphaToCoverage = ctx.quality !== 'low'; m.defines = { ...(m.defines ?? {}), MP_GROUND: 'vGy' }; if (!m.alphaToCoverage) m.alphaTest = .5
+  const m = new THREE.MeshStandardMaterial({ roughness: 1, metalness: 1 }); m.alphaToCoverage = smooth(ctx.quality); m.defines = { ...(m.defines ?? {}), MP_GROUND: 'vGy' }; if (!m.alphaToCoverage) m.alphaTest = .5
   m.onBeforeCompile = s => {
     s.uniforms.uAt = { value: furnitureAtlas() }; s.uniforms.uFl = floatTime
     s.vertexShader = s.vertexShader.replace('#include <common>', `#include <common>\nattribute vec4 aCol, aMt, iP, iS; attribute vec2 aUv; uniform float uFl; ${quat ? 'attribute vec4 iQ;' : ''} varying vec4 vC; varying vec2 vU; varying vec3 vL, vE; flat varying vec4 vM, vI; varying float vGy;\n${POSE(quat)}`)

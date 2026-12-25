@@ -23,6 +23,8 @@ The browser tests go through `tools/shot.mjs`, which starts Chrome with the real
 | `tools/t_long.sh` | long ride: speed, memory, draw calls |
 | `node --no-warnings tools/audio_names.mjs` | every sound used in the code exists, every line has a voice |
 
+Sharpness: `src/core/pace.ts` lowers the resolution of a slow game and brings it back. `node tools/pace-test.mjs` plays it against made-up phones (slow, capped at 30 pictures a second, 50 to 120 Hz) in a second: run it after any change there.
+
 Memory: `node tools/wkmem.mjs "<address>" --stay 14` opens the page in the WebKit of macOS, the nearest thing to an iPhone, and gives its highest and settled memory. `tools/gpumem.js` and `tools/arrays.js` say who holds it. `src/world/pictures.ts` frees pictures once they are on the graphics card. `tools/neg.js` looks for negative light, black and see-through pixels, `tools/flat.js` for triangles whose corners disagree.
 
 Others are pieces of JavaScript run inside the page: `tools/flash.js` (no empty picture when the resolution changes), `tools/glerr.js` (no WebGL error while riding, and the name of the object if there is one), `tools/hitch.js` (long frames and what caused them). `tools/ai-page.js` gives them an automatic rider. For example, 12 seconds of riding while watching for WebGL errors:

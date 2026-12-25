@@ -2,6 +2,7 @@
  *  ironwork and lettering cut out of one atlas, baked modules for the distance. */
 import * as THREE from 'three'
 import { LITE, type Ctx } from '../core/ctx'
+import { smooth } from '../core/ctx'
 import { makeFacadeTextures } from './facade-textures'
 import { decode, inTurn, once } from './pictures'
 import { bakeModules } from './facade-bake'
@@ -135,7 +136,7 @@ export async function makeFacadeMaterials(ctx: Ctx, base: string): Promise<Facad
   const night = { value: 0 }, time = { value: 0 }, mt = { value: MTILE }, cs = { value: new THREE.Vector2(meta.w, meta.h) }, far = bakeModules(ctx.renderer, tex, cut, meta); lap()
   const make = (kind: 'shell' | 'near' | 'cut') => {
     const m = new THREE.MeshStandardMaterial({ roughness: .9, metalness: 0 }); m.name = 'facade-' + kind; m.shadowSide = THREE.DoubleSide; m.defines = { ...(m.defines ?? {}), MP_GROUND: '(vMpW.y-vFu.z)', ...(kind === 'shell' ? { FAR: 1 } : {}) }
-    if (kind === 'cut') { m.side = THREE.DoubleSide; m.alphaToCoverage = !low; m.defines.CUT_MIN = low ? '.5' : '.06' }
+    if (kind === 'cut') { m.side = THREE.DoubleSide; m.alphaToCoverage = smooth(ctx.quality); m.defines.CUT_MIN = m.alphaToCoverage ? '.06' : '.5' }
     m.onBeforeCompile = s => {
       Object.assign(s.uniforms, { uFA: { value: tex.albedo }, uFN: { value: tex.normal }, uMt: mt, uNt: night, uTm: time }, kind === 'shell' ? { uFarA: { value: far.albedo }, uFarN: { value: far.normal }, uBl: { value: BLINDS.map(b => new THREE.Vector3(...b.map(v => (v / 255) ** 2))) } } : {}, kind === 'cut' ? { uCut: { value: cut }, uCs: cs } : {})
       s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\n' + VERT).replace('#include <begin_vertex>', '#include <begin_vertex>\nvFu = vec4(aUv/256.,aZH.y/64.,0.); vTi = aTint; vMt = vec3(aMat.x,aMat.y,aMat.w); vAo = aMat.z/255.; vWp = (modelMatrix*vec4(position,1.)).xyz;')
