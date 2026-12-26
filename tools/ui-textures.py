@@ -40,6 +40,32 @@ def tile(name, col, seed, clay="#a4573a", rough=0., S=640, out=320):
     rim = np.clip(-(nx * .55 + ny * .85), 0, 1) ** 1.5; low = np.clip(nx * .5 + ny * .86, 0, 1)
     c = c * (.62 + .38 * dif)[..., None] * (1 - .55 * low * (1 - rough))[..., None]; c = c + ((win * .22 + rim * .85) * (1 - rough) * (1 - chip) + rough * rim * .08)[..., None]
     save(c, name, 90, a, (out, out))
+def panot(fx, fy):
+    """depth 0..1 of the flower of Barcelona, from a photograph of a real tile. fx fy: -.5 .5 in a tile of 20 cm. Four petals on the diagonals, a button over them: raised discs, each in a wide groove. Same numbers in src/world/ground-textures.ts"""
+    ring = lambda d, a, b: sm(a, a + .022, d) * sm(b, b - .012, d) * (.72 + .28 * np.clip((d - a) / (b - a), 0, 1))
+    d = np.hypot(fx, fy); q = np.hypot(np.abs(fx) - .185, np.abs(fy) - .185); return np.maximum(ring(d, .122, .192), ring(q, .116, .187) * sm(.15, .19, d))
+def pavement(N=3, T=480, out=240):
+    """N x N tiles of cement in a low sun, seamless"""
+    S = N * T; y, x = np.mgrid[0:S, 0:S] / T; i, j = y.astype(int) % N, x.astype(int) % N; R = np.random.default_rng(8); fx, fy = x % 1 - .5, y % 1 - .5; pick = lambda a, b: R.uniform(a, b, (N, N))[i, j]
+    g = panot(fx, fy); wob = (fbm(S, S, 9 * N, 3, 3) - .5) * .012; r = .035; qx, qy = np.abs(fx) - (.488 - r), np.abs(fy) - (.488 - r); sd = np.hypot(np.maximum(qx, 0), np.maximum(qy, 0)) + np.minimum(np.maximum(qx, qy), 0) - r + wob; joint = sm(-.014, .006, sd)
+    fine, mid, big = fbm(S, S, 60 * N, 6, 3), fbm(S, S, 16 * N, 12, 4), fbm(S, S, 3, 21, 5); pit = sm(.80, .93, fbm(S, S, 58 * N, 5, 2)) * sm(.35, .6, mid); worn = .82 + .18 * sm(.62, .4, big)
+    h = -g * T * .044 * worn - joint * T * .034 + fine * 1.5 + mid * 2.2 - pit * 1.5 + (fx * pick(-1, 1) + fy * pick(-1, 1)) * 4 * (1 - joint)
+    nx, ny, nz = shade(h, .62); L = np.array([-.60, -.52, .61]); L /= np.linalg.norm(L); dif = np.clip(nx * L[0] + ny * L[1] + nz * L[2], 0, None) / L[2]
+    sh = np.zeros((S, S)); rise = np.hypot(L[0], L[1]) / L[2]                                  # shadow thrown by the relief: walk towards the sun
+    for k in range(1, 30): dx, dy = int(round(-L[0] / np.hypot(L[0], L[1]) * k)), int(round(-L[1] / np.hypot(L[0], L[1]) * k)); sh = np.maximum(sh, sm(0, 2.4, np.roll(h, (dy, dx), (0, 1)) - h - k / rise))
+    ao = 1 - .34 * g - .5 * joint; sand = noise(S, S, 118 * N, 9); c = lin("#a9a59d")[None, None] * (1 - .30 * g)[..., None] * (pick(.80, 1.12) * (.80 + .24 * big + .22 * fine))[..., None]
+    c = c * (1 + .30 * sm(.86, .97, sand) - .34 * sm(.16, .04, sand) - .25 * pit)[..., None]; c = c * (1 - joint[..., None]) + lin("#8d8371") * (.7 + .5 * fine)[..., None] * joint[..., None]
+    sun = np.array([1.13, 1.05, .93]); sky = np.array([.31, .335, .385]); lit = (dif * (1 - .92 * sh))[..., None] * sun * .80 + sky * (ao * (.75 + .25 * nz))[..., None]; save(c * lit, "panot.webp", 74, size=(N * out, N * out))
+def plane_shade(W=720, H=450):
+    """shadow of a plane tree on the ground: leaves in clusters, blurred because the sun is a disc"""
+    from PIL import ImageDraw, ImageFilter
+    R = np.random.default_rng(19); im = Image.new("L", (W, H), 0); d = ImageDraw.Draw(im)
+    def leaf(x, y, r, a):
+        k = [1, .52, .86, .46, .60, .30, .60, .46, .86, .52]; d.polygon([(x + np.cos(a + q * np.pi / 5) * r * k[q], y + np.sin(a + q * np.pi / 5) * r * k[q]) for q in range(10)], fill=255)
+    for (x0, y0, x1, y1, w) in [(W * 1.02, -20, W * .46, H * .34, 9), (W * .74, H * .15, W * .60, H * .66, 5), (W * 1.02, H * .3, W * .78, H * .74, 6), (-10, H * .62, W * .20, H * .88, 6)]:
+        d.line((x0, y0, x1, y1), fill=255, width=w)
+        for _ in range(int(np.hypot(x1 - x0, y1 - y0) * .30)): t = R.random() ** .8; leaf(x0 + (x1 - x0) * t + R.normal(0, 46), y0 + (y1 - y0) * t + R.normal(0, 40), R.uniform(11, 25), R.uniform(0, 6.3))
+    a = np.asarray(im.filter(ImageFilter.GaussianBlur(3)), np.float32) / 255 * .75 + np.asarray(im.filter(ImageFilter.GaussianBlur(14)), np.float32) / 255 * .25; save(np.broadcast_to(lin("#1d2233"), (H, W, 3)), "plane-shade.webp", 60, a * .58, (480, 300))
 if __name__ == "__main__":
     tile("tile-white.webp", "#efeadf", 11); tile("tile-ink.webp", "#26231f", 23); tile("tile-orange.webp", "#e4561b", 37); tile("tile-stone.webp", "#a9a294", 41); tile("tile-gap.webp", "#8b857a", 53, "#8b857a", 1.)
     # marble of Macael: white, grey veins at a slant
@@ -47,10 +73,6 @@ if __name__ == "__main__":
     v1 = np.abs(np.sin((x / W * 6 + y / H * 2 + w * 1.6) * np.pi)); v2 = np.abs(np.sin((x / W * 10 - y / H * 2 + w * 2.4 + .3) * np.pi)); m = fbm(H, W, (4, 12), 15)
     vein = (1 - sm(0, .10, v1)) * sm(.42, .66, m) * .55 + (1 - sm(0, .05, v2)) * sm(.5, .7, fbm(H, W, (5, 15), 19)) * .5 + (1 - sm(0, .45, v1)) * .10
     c = lin("#f1ede5")[None, None] * (.90 + .13 * fbm(H, W, (2, 6), 3) - .02)[..., None]; c = c * (1 - vein[..., None] * (1 - lin("#8d8f92") / lin("#f1ede5"))); c *= (.985 + .03 * noise(H, W, (256, 768), 4))[..., None]; save(c, "marble.webp", 80)
-    # panot, the cement flower of the pavements: 2 x 2 tiles, same geometry as the ground shader
-    S = 768; y, x = np.mgrid[0:S, 0:S] / S * 2; fx, fy = x % 1 - .5, y % 1 - .5; ax, ay = np.maximum(abs(fx), abs(fy)), np.minimum(abs(fx), abs(fy)); d = np.hypot(fx, fy)
-    gr = lambda s, w: 1 - sm(0, w, np.abs(s)); pet = np.hypot(ax - .185, ay) - .125; g = np.maximum.reduce([gr(pet, .020), gr(d - .062, .018), gr(d - .36, .022), gr(np.hypot(abs(fx) - .5, abs(fy) - .5) - .17, .020), 1 - sm(.004, .016, .5 - ax)])
-    n = fbm(S, S, 48, 6, 4); hh = -g * 7 - (1 - sm(.0, .02, .5 - ax)) * 3 + n * 3.4 + sm(0, .06, -pet) * 2.2; nx, ny, nz = shade(hh, .8); dif = np.clip(nx * -.45 + ny * -.62 + nz * .64, 0, 1) / .64
-    tone = np.random.default_rng(2).random((2, 2))[(y.astype(int) % 2), (x.astype(int) % 2)]; c = lin("#8f8a80")[None, None] * ((.80 + .25 * n + .10 * tone - .30 * g) * (.35 + .65 * dif))[..., None]; save(c, "panot.webp", 74, size=(512, 512))
+    pavement(); plane_shade()
     # paper of the municipal notices
     S = 512; f = fbm(S, S, 90, 31, 2) * .5 + fbm(S, S, (24, 160), 33, 2) * .5; c = lin("#ebe5d6")[None, None] * (.93 + .09 * f + .05 * fbm(S, S, 3, 35))[..., None]; save(c, "paper.webp", 72)

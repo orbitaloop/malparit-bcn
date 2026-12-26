@@ -6,7 +6,7 @@
 | Ceramic letters and numbers (`rajola.woff2`) | Abril Fatface, `@fontsource/abril-fatface` | SIL OFL 1.1 |
 | Shop signs, insults (`retol.woff2`) | Londrina Solid, `@fontsource/londrina-solid` | SIL OFL 1.1 |
 | Notices and labels (`avis-500.woff2`, `avis-600.woff2`) | Barlow Semi Condensed 500, Barlow Condensed 600, `@fontsource` | SIL OFL 1.1 |
-| Tiles, marble, paper, panot (`public/assets/ui/`) | drawn by `tools/ui-textures.py` | ours |
+| Tiles, marble, paper, panot, shadow of the plane tree (`public/assets/ui/`) | drawn by `tools/ui-textures.py` | ours |
 | Pictures of the bikes (`bike-*.webp`) | rendered from the game models by `dev/ui-bikes.html`, `tools/ui-bikes.py` | ours |
 | Icons, frames of the tiles | drawn in `src/ui/dom.ts` and `src/ui/tiles.ts` | ours |
 | Plan of the city, minimap, positions of the places (`src/ui/places.json`) | `public/data` (see `city.md`) and OpenStreetMap through `tools/ui-places.py` | ODbL, "© OpenStreetMap contributors" |

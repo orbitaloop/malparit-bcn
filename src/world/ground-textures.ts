@@ -21,13 +21,13 @@ float box(vec2 p, vec2 b){ vec2 q = abs(p)-b; return length(max(q,0.))+min(max(q
 S asphalt(vec2 u, float light){ S s; float g = fbm(u,220.,2), g2 = vn(u*420.,420.), m = fbm(u,3.,5), st = vn(u*300.+7.,300.); s.c = vec3(.105,.104,.104)*light*(.72+.5*g+.18*(m-.5)*2.); s.c += .11*smoothstep(.80,.97,st)*vec3(1.,.97,.92); s.c *= 1.-.22*smoothstep(.55,.85,fbm(u+3.1,2.,4)); s.h = .30*g+.30*g2+.15*m;
   vec3 v = vor(u*5.+vec2(fbm(u,8.,3),fbm(u+.5,8.,3))*.55,5.); float ck = (1.-smoothstep(.0,.010,v.y))*step(.62,v.z)*smoothstep(.45,.62,fbm(u+1.7,4.,3)); s.c *= 1.-.62*ck; s.h -= ck*.9;
   s.r = .93-.12*smoothstep(.6,.9,m); return s; }
+float ring(float d, float a, float b){ return smoothstep(a,a+.022,d)*(1.-smoothstep(b-.012,b,d)); }
 S panot(vec2 u){ S s; vec2 p = u*5.; vec2 id = floor(p), f = fract(p)-.5; float rnd = h21(id+3.), r2 = h21(id+9.7);
   float e = max(abs(f.x),abs(f.y)); float grout = smoothstep(.478,.492,e); float d = length(f);
-  // flower of Barcelona: four round petals in a circle, a button in the middle, corner arcs
-  vec2 q = abs(f); if(q.y>q.x) q = q.yx; float petal = length(q-vec2(.185,0.))-.125; float but = d-.062; float ring = abs(d-.36)-.013; vec2 cc = abs(f)-.5; float cor = abs(length(cc)-.17)-.012;
-  float groove = 1.-smoothstep(.0,.016,abs(petal)-.007); groove = max(groove,1.-smoothstep(.0,.016,abs(but)-.006)); groove = max(groove,1.-smoothstep(.0,.014,ring)); groove = max(groove,1.-smoothstep(.0,.014,cor));
+  // flower of Barcelona, from a photograph of a real tile: four petals on the diagonals, a button over them, raised discs in wide grooves. Same numbers in tools/ui-textures.py
+  float q = length(abs(f)-.185); float groove = max(ring(d,.122,.192), ring(q,.116,.187)*smoothstep(.15,.19,d));
   float n = fbm(u,60.,3), dirt = fbm(u+.3,4.,4); vec3 base = mix(vec3(.385,.365,.33),vec3(.455,.435,.395),rnd); if(r2>.93) base *= .80; base *= .86+.3*n; 
-  s.c = base*(1.-.36*groove)*(1.-.55*grout); s.h = .8-.42*groove-.75*grout+.1*n+(rnd-.5)*.12; s.r = .84+.08*n; return s; }
+  s.c = base*(1.-.30*groove)*(1.-.55*grout); s.h = .8-.42*groove-.75*grout+.1*n+(rnd-.5)*.12; s.r = .84+.08*n; return s; }
 S gaudi(vec2 u){ S s; vec2 p = u*uTile; float a = .30; vec2 sz = vec2(1.7320508,3.)*a; // hexagon side 0.30 m, close to the real 28 cm
   vec2 g1 = mod(p,sz)-sz*.5, g2 = mod(p-sz*.5,sz)-sz*.5; vec2 g = dot(g1,g1)<dot(g2,g2)?g1:g2; vec2 id = p-g; vec2 q = abs(g); float hx = max(q.x, q.x*.5+q.y*.8660254)/(a*.8660254); float grout = smoothstep(.955,.985,hx);
   float an = atan(g.y,g.x), r = length(g)/a; float k = floor(h21(floor(id*10.+.5))*3.); float w;
