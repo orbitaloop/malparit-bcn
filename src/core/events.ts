@@ -24,6 +24,7 @@ export interface GameEvents {
   /** the player insults back (key G) */ answer: { insultId: string; x: number; y: number; z: number }
   /** replay asked from the album */ insultReplay: { insultId: string }
   /** first time an insult is heard */ insultNew: { insultId: string; rarity: string; found: number; total: number }
+  /** first time the player enters the city */ gameStart: { vehicle: string }
 }
 type H<K extends keyof GameEvents> = (p: GameEvents[K]) => void
 export class EventBus {

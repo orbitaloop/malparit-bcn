@@ -8,7 +8,8 @@ import type { Packed } from './facade-mesh'
 import { NEAR_Q, SHELL_Q } from './facade-mesh'
 import { TILES, streetNames, type Built } from './facade-build'
 import { makeFacadeMaterials, type FacadeMaterials } from './facade-material'
-import { release, send } from './pictures'
+import { free, release, send } from './pictures'
+const freePack = (p?: Packed) => { if (!p) return; free(p.pos); free(p.nor); free(p.uv); free(p.tint); free(p.mat); free(p.idx) }
 export type Shop = [number, number, string, number]
 export interface BuildingsOpts {
   /** world polygons whose buildings are replaced by hand made monuments */ exclude?: [number, number][][]
@@ -57,9 +58,9 @@ export class Buildings implements System {
     for (const c of this.chunks) {
       const dx = Math.max(0, Math.abs((c.i + .5) * C - x) - C / 2), dz = Math.max(0, Math.abs(-(c.j + .5) * C - z) - C / 2), d = c.d = Math.hypot(dx, dz)
       if (d < this.view) { const lite = this.level(c, d); if (c.shellSt === 0 || c.shell && !c.up && lite !== c.lite) { if (c.shell) c.up = true; else c.shellSt = 1; this.ask('shell', c, c.shell && d > this.mid ? d + 400 : d, undefined, lite) } }
-      if (c.shell) { c.shell.visible = d < this.view + 200; if (d > this.view + 450 && !c.up) { this.drop(c.shell); c.shell = undefined; c.shellSt = 0; this.stats.shells-- } }
-      const near = this.near * c.den, mid = this.mid * c.den; if (d < mid) { if (c.midSt === 0) { c.midSt = 1; this.ask('mid', c, d + 150) } } else if (d > mid + 50 && c.midSt === 2) { this.drop(c.mid); this.drop(c.midCut); c.mid = c.midCut = undefined; c.midSt = 0; this.reindex(c) }
-      const h = C / TILES / 2; for (const t of c.tiles) { const q = t.d = d > near + 30 ? 1e9 : Math.hypot(Math.max(0, Math.abs(t.x - x) - h), Math.max(0, Math.abs(t.z - z) - h)); if (q < near) { if (t.st === 0) { t.st = 1; this.ask('near', c, q + 40, t) } } else if (q > near + 22 && t.st === 2) { this.drop(t.a); this.drop(t.b); t.a = t.b = undefined; t.st = 0; t.on = false; this.reindex(c) } }
+      if (c.shell) { c.shell.visible = d < this.view + 200; if (d > this.view + 450 && !c.up) { this.drop(c.shell); c.shell = undefined; free(c.sIdx); c.sIdx = c.sR = undefined; c.shellSt = 0; this.stats.shells-- } }
+      const near = this.near * c.den, mid = this.mid * c.den; if (d < mid) { if (c.midSt === 0) { c.midSt = 1; this.ask('mid', c, d + 150) } } else if (d > mid + 50 && c.midSt === 2) { if (c.mid) this.stats.mids--; this.drop(c.mid); this.drop(c.midCut); c.mid = c.midCut = undefined; free(c.mIdx); free(c.cIdx); c.mIdx = c.mR = c.cIdx = c.cR = undefined; c.midSt = 0; this.reindex(c) }
+      const h = C / TILES / 2; for (const t of c.tiles) { const q = t.d = d > near + 30 ? 1e9 : Math.hypot(Math.max(0, Math.abs(t.x - x) - h), Math.max(0, Math.abs(t.z - z) - h)); if (q < near) { if (t.st === 0) { t.st = 1; this.ask('near', c, q + 40, t) } } else if (q > near + 22 && t.st === 2) { if (t.on) this.stats.nears--; this.drop(t.a); this.drop(t.b); t.a = t.b = undefined; t.st = 0; t.on = false; this.reindex(c) } }
     }
     this.queue.sort((a, b) => b.pri - a.pri); this.pump()
   }
@@ -69,9 +70,9 @@ export class Buildings implements System {
   private drop(m?: THREE.Mesh) { if (!m) return; this.group.remove(m); this.stats.bytes -= m.userData.bytes; m.geometry.dispose() }
   private accept(j: Job, r: Built) {
     const c = j.c, C = this.data.CH
-    if (j.t === 'shell') { c.shellSt = 2; c.up = false; c.lite = j.lite; if (r.main?.nv) { if (c.shell) this.drop(c.shell); else this.stats.shells++; c.shell = this.mesh(r.main, this.mats.shell, SHELL_Q, (c.i + .5) * C, r.y!, -(c.j + .5) * C); c.sIdx = c.lite ? undefined : r.main.idx /* the far shells are never sorted */; c.sR = r.ranges; this.reindex(c); this.send(c.shell) } }
-    else if (j.t === 'mid') { if (c.d > this.mid * c.den + 50) { c.midSt = 0; return } c.midSt = 2; if (r.main?.nv) { c.mid = this.mesh(r.main, this.mats.shell, SHELL_Q, (c.i + .5) * C, r.y!, -(c.j + .5) * C, true); c.mIdx = r.main.idx; c.mR = r.ranges; if (r.cut?.nv) { c.midCut = this.mesh(r.cut, this.mats.cut, SHELL_Q, (c.i + .5) * C, r.y!, -(c.j + .5) * C); c.cIdx = r.cut.idx; c.cR = r.cutRanges } this.stats.mids++; this.reindex(c); this.send(c.mid, c.midCut) } }
-    else { const t = j.tile!; if (t.d > this.near * c.den + 22) { t.st = 0; return } t.st = 2; if (r.main?.nv) { t.a = this.mesh(r.main, this.mats.near, NEAR_Q, t.x, r.y!, t.z); if (r.cut?.nv) t.b = this.mesh(r.cut, this.mats.cut, NEAR_Q, t.x, r.y!, t.z); t.on = true; this.stats.nears++; this.reindex(c); this.send(t.a, t.b) } }
+    if (j.t === 'shell') { c.shellSt = 2; c.up = false; c.lite = j.lite; if (r.main?.nv) { if (c.shell) { this.drop(c.shell); free(c.sIdx); c.sIdx = c.sR = undefined } else this.stats.shells++; c.shell = this.mesh(r.main, this.mats.shell, SHELL_Q, (c.i + .5) * C, r.y!, -(c.j + .5) * C, c, 0); c.sIdx = c.lite ? undefined : r.main.idx /* the far shells are never sorted */; c.sR = r.ranges; this.reindex(c); this.send(c.shell) } else freePack(r.main) }
+    else if (j.t === 'mid') { if (c.d > this.mid * c.den + 50) { freePack(r.main); freePack(r.cut); c.midSt = 0; return } c.midSt = 2; if (r.main?.nv) { c.mid = this.mesh(r.main, this.mats.shell, SHELL_Q, (c.i + .5) * C, r.y!, -(c.j + .5) * C, c, 1); c.mIdx = r.main.idx; c.mR = r.ranges; if (r.cut?.nv) { c.midCut = this.mesh(r.cut, this.mats.cut, SHELL_Q, (c.i + .5) * C, r.y!, -(c.j + .5) * C, c, 0); c.cIdx = r.cut.idx; c.cR = r.cutRanges } else freePack(r.cut); this.stats.mids++; this.reindex(c); this.send(c.mid, c.midCut) } else { freePack(r.main); freePack(r.cut) } }
+    else { const t = j.tile!; if (t.d > this.near * c.den + 22) { freePack(r.main); freePack(r.cut); t.st = 0; return } t.st = 2; if (r.main?.nv) { const nx = r.x ?? t.x, ny = r.y!, nz = r.z ?? t.z, nq = r.q ?? NEAR_Q; t.a = this.mesh(r.main, this.mats.near, nq, nx, ny, nz, c, 2); if (r.cut?.nv) t.b = this.mesh(r.cut, this.mats.cut, nq, nx, ny, nz, c, 2); else freePack(r.cut); t.on = true; this.stats.nears++; this.reindex(c); this.send(t.a, t.b) } else { freePack(r.main); freePack(r.cut) } }
   }
   /** sorts the triangles of the coarser levels: first what is drawn, then what the mid level replaces, then what the near level replaces. The shadow passes use the longer ranges */
   private reindex(c: Chunk) {
@@ -84,15 +85,15 @@ export class Buildings implements System {
     const near = (t: number) => c.tiles[t].on; set(c.shell, c.sIdx, c.sR, t => near(t) ? 2 : c.mid ? 1 : 0); set(c.mid, c.mIdx, c.mR, t => near(t) ? 2 : 0); set(c.midCut, c.cIdx, c.cR, t => near(t) ? 2 : 0)
   }
   /** Shadow passes. Fine cascades (close to the camera): near tiles and shells. Coarse cascades: mid level and shells. Railings only close to the camera */
-  private cast(m: THREE.Mesh, level: number) {
+  private cast(m: THREE.Mesh, level: number, c: Chunk) {
     const range = (n: number) => m.geometry.setDrawRange(0, n)
-    m.onBeforeShadow = (_r, _o, _c, sc) => { const o = sc as unknown as THREE.OrthographicCamera, fine = o.right - o.left < this.near * 3, p = m.userData.part as number[] | undefined; if (level === 2) { if (!fine) range(0) } else if (level === 1) { if (fine) range(0); else if (p) m.geometry.setDrawRange(p[3], p[2] - p[3]) } else if (p) range(fine ? p[1] : p[0]) }
+    m.onBeforeShadow = (_r, _o, _c, sc) => { const o = sc as unknown as THREE.OrthographicCamera, fine = o.right - o.left < 95, p = m.userData.part as number[] | undefined; if (level === 2) { if (!fine) range(0) } else if (level === 1) { if (fine) range(0); else if (p) m.geometry.setDrawRange(p[3], p[2] - p[3]) } else if (p) range(fine ? p[1] : c.mid ? p[0] : p[2]) }
     m.onAfterShadow = () => { const p = m.userData.part as number[] | undefined; range(p ? p[0] : Infinity) }
   }
-  private mesh(p: Packed, mat: THREE.Material, q: number, x: number, y: number, z: number, mid = false) {
+  private mesh(p: Packed, mat: THREE.Material, q: number, x: number, y: number, z: number, c: Chunk, level: 0 | 1 | 2) {
     const g = new THREE.BufferGeometry(); const ib = new THREE.InterleavedBuffer(p.pos, 4); g.setAttribute('position', new THREE.InterleavedBufferAttribute(ib, 3, 0)); g.setAttribute('aZH', new THREE.InterleavedBufferAttribute(ib, 2, 2)); g.setAttribute('normal', new THREE.BufferAttribute(p.nor, 4, true)); g.setAttribute('aUv', new THREE.BufferAttribute(p.uv, 2)); g.setAttribute('aTint', new THREE.BufferAttribute(p.tint, 4, true)); g.setAttribute('aMat', new THREE.BufferAttribute(p.mat, 4)); g.setIndex(new THREE.BufferAttribute(p.idx, 1))
-    const cut = mat === this.mats.cut, near = q === NEAR_Q; const s = p.sphere; g.boundingSphere = new THREE.Sphere(new THREE.Vector3(s[0], s[1], s[2]), s[3]); const m = new THREE.Mesh(g, mat); m.name = (mat === this.mats.cut ? 'cut' : 'wall') + (q === NEAR_Q ? '-near' : ''); m.position.set(x, y, z); m.scale.setScalar(q); m.castShadow = near || !cut; m.receiveShadow = true; m.matrixAutoUpdate = false; m.updateMatrix()
-    const dm = (mat as any).userData.depth; if (dm) m.customDepthMaterial = dm; const bytes = p.nv * 24 + p.idx.byteLength; m.userData.bytes = bytes; this.stats.bytes += bytes; release(g, true); this.group.add(m); this.cast(m, near ? 2 : mid ? 1 : 0); return m
+    const cut = mat === this.mats.cut, near = level === 2; const s = p.sphere; g.boundingSphere = new THREE.Sphere(new THREE.Vector3(s[0], s[1], s[2]), s[3]); const m = new THREE.Mesh(g, mat); m.name = (cut ? 'cut' : 'wall') + (near ? '-near' : ''); m.position.set(x, y, z); m.scale.setScalar(q); m.castShadow = near || !cut; m.receiveShadow = true; m.matrixAutoUpdate = false; m.updateMatrix()
+    const dm = (mat as any).userData.depth; if (dm) m.customDepthMaterial = dm; const bytes = p.nv * 24 + p.idx.byteLength; m.userData.bytes = bytes; this.stats.bytes += bytes; release(g, true); this.group.add(m); this.cast(m, level, c); return m
   }
   /** resolves when everything that touches the circle is on screen (shell inside r, near tiles in their radius) */
   ready(x: number, z: number, r: number): Promise<void> { this.plan(x, z); return new Promise(ok => { this.waiters.push({ x, z, r, ok }); this.check() }) }

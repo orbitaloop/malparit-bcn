@@ -77,7 +77,7 @@ export class Fleet implements System {
   /** multiplies the LOD distances, set from the quality */ lodScale = 1; far: number; shadowFar: number
   private slots: Slot[] = []; private free: number[] = []; private high = 0; private cap: number
   private mats: Float32Array; private data: Float32Array; private tMat: THREE.DataTexture; private tData: THREE.DataTexture; private dirtyM = true; private dirtyD = true
-  private body: FleetMesh; private glass: FleetMesh; private L: [Layer, Layer, Layer]; private lods: number[][][][] = []; private rad: number[] = []; private midY: number[] = []; private maxI = 0
+  private body: FleetMesh; private glass: FleetMesh; private L: [Layer, Layer, Layer]; private b0: Uint16Array; private b1: Uint16Array; private b2: Uint16Array; private lods: number[][][][] = []; private rad: number[] = []; private midY: number[] = []; private maxI = 0
   private fr = new THREE.Frustum(); private pm = new THREE.Matrix4(); private pl = new Float32Array(24); private sh; private eye = new THREE.Vector3(); private zoom = 1; private night = -1; private auto: Uint8Array
   /** one geometry for all the models. Apart from the constructor on purpose: the callbacks made there live as long as the game, and would keep the file and the arrays of this function with them (16 MB) */
   private build(bin: Uint8Array, th: number, W: number): THREE.BufferGeometry {
@@ -103,7 +103,7 @@ export class Fleet implements System {
     const th = Math.ceil(cap / ROW), W = PW * ROW, H = th + names.length; this.data = new Float32Array(W * H * 4); const g = this.build(bin, th, W)
     // textures
     const mw = Math.ceil(Math.sqrt(cap * 4) / 4) * 4; this.mats = new Float32Array(mw * mw * 4); this.tMat = new THREE.DataTexture(this.mats, mw, mw, THREE.RGBAFormat, THREE.FloatType); this.tData = new THREE.DataTexture(this.data, W, H, THREE.RGBAFormat, THREE.FloatType); this.tMat.needsUpdate = this.tData.needsUpdate = true; this.auto = new Uint8Array(cap).fill(1)
-    this.L = [new Layer(cap), new Layer(cap), new Layer(cap)]
+    this.L = [new Layer(cap), new Layer(cap), new Layer(cap)]; this.b0 = new Uint16Array(cap); this.b1 = new Uint16Array(cap); this.b2 = new Uint16Array(cap)
     const uni = { uVeh: { value: this.tData }, uTy0: { value: th }, uSpin: { value: new THREE.Vector4(0, 0, 0, .8) }, uDisp: { value: new THREE.Vector4() } }
     const mk = (p: 'body' | 'glass') => { const m = baseMaterial(p); patchVehicle(m, Sh, uni, VERT, p, 'fleet'); return ctx.lit(m) }
     this.body = new FleetMesh(g, mk('body'), this.tMat, this.L[0]); this.glass = new FleetMesh(g, mk('glass'), this.tMat, this.L[1]); this.body.name = 'fleet-body'; this.glass.name = 'fleet-glass'; this.body.castShadow = this.body.receiveShadow = this.glass.receiveShadow = true; this.glass.renderOrder = 2
@@ -147,12 +147,20 @@ export class Fleet implements System {
   private near: number[] = []
   private cull(c: THREE.Camera, shadow: boolean) {
     const t0 = performance.now(); this.pm.multiplyMatrices(c.projectionMatrix, c.matrixWorldInverse); this.fr.setFromProjectionMatrix(this.pm, c.coordinateSystem, (c as any).reversedDepth); const F = this.pl; for (let i = 0; i < 6; i++) { const p = this.fr.planes[i]; F[i * 4] = p.normal.x; F[i * 4 + 1] = p.normal.y; F[i * 4 + 2] = p.normal.z; F[i * 4 + 3] = p.constant }
-    const A = this.L[shadow ? 2 : 0], G = this.L[1], S = this.stats, ex = this.eye.x, ey = this.eye.y, ez = this.eye.z, z = this.zoom * this.lodScale, far = shadow ? this.shadowFar : this.far; let n = 0, g = 0, l0 = 0, l1 = 0, l2 = 0, tr = 0
-    for (let pass = 0; pass < 3; pass++) for (let i = 0; i < this.high; i++) { // near models first: cheap depth ordering
-      const s = this.slots[i]; if (!s.on) continue; const dx = s.x - ex, dz = s.z - ez, my = this.midY[s.type], y = s.y + my, dy = y - ey, d2 = dx * dx + dy * dy + dz * dz; if (d2 > far * far) continue; const r = this.rad[s.type], d = Math.sqrt(d2) / (r * z), lods = this.lods[s.type]
-      let l = shadow ? (d < 5.5 ? 0 : d < 22 ? 1 : 2) : (d < 10.5 ? 0 : d < 40 ? 1 : 2); if (l !== pass) continue; if (l >= lods.length) l = lods.length - 1
+    const A = this.L[shadow ? 2 : 0], G = this.L[1], S = this.stats, ex = this.eye.x, ey = this.eye.y, ez = this.eye.z, z = this.zoom * this.lodScale, far = shadow ? this.shadowFar : this.far, far2 = far * far; let n = 0, g = 0, l0 = 0, l1 = 0, l2 = 0, tr = 0, n0 = 0, n1 = 0, n2 = 0
+    for (let i = 0; i < this.high; i++) {
+      const s = this.slots[i]; if (!s.on) continue; const dx = s.x - ex, dz = s.z - ez, my = this.midY[s.type], y = s.y + my, dy = y - ey, d2 = dx * dx + dy * dy + dz * dz; if (d2 > far2) continue; const r = this.rad[s.type], d = Math.sqrt(d2) / (r * z)
       let ok = true; for (let k = 0; k < 24; k += 4) if (F[k] * s.x + F[k + 1] * y + F[k + 2] * s.z + F[k + 3] < -r) { ok = false; break } if (!ok) continue
-      const [b, w] = lods[l]; A.starts[n] = b[0]; A.counts[n] = b[1]; A.ids[n++] = i; tr += b[1]; if (!shadow) { if (l === 0) l0++; else if (l === 1) l1++; else l2++; if (w && w[1]) { G.starts[g] = w[0]; G.counts[g] = w[1]; G.ids[g++] = i; tr += w[1] } }
+      const l = shadow ? (d < 5.5 ? 0 : d < 22 ? 1 : 2) : (d < 10.5 ? 0 : d < 40 ? 1 : 2)
+      if (l === 0) this.b0[n0++] = i; else if (l === 1) this.b1[n1++] = i; else this.b2[n2++] = i
+    }
+    const buckets = [this.b0, this.b1, this.b2], bn = [n0, n1, n2]
+    for (let pass = 0; pass < 3; pass++) { // near models first: cheap depth ordering
+      const B = buckets[pass], cnt = bn[pass]
+      for (let k = 0; k < cnt; k++) {
+        const i = B[k], s = this.slots[i], lods = this.lods[s.type], l = pass >= lods.length ? lods.length - 1 : pass
+        const [b, w] = lods[l]; A.starts[n] = b[0]; A.counts[n] = b[1]; A.ids[n++] = i; tr += b[1]; if (!shadow) { if (l === 0) l0++; else if (l === 1) l1++; else l2++; if (w && w[1]) { G.starts[g] = w[0]; G.counts[g] = w[1]; G.ids[g++] = i; tr += w[1] } }
+      }
     }
     A.n = n; A.tex.needsUpdate = true; if (!shadow) { G.n = g; G.tex.needsUpdate = true; S.visible = n; S.lod0 = l0; S.lod1 = l1; S.lod2 = l2; S.triangles = tr / 3; S.vehicles = this.high - this.free.length } else S.shadow = n
     S.cullMs = S.cullMs * .9 + (performance.now() - t0) * .1

@@ -22,7 +22,7 @@ export class GroundFloor {
     // cables, junction boxes, drain pipe
     if (st <= 4 && !look.posh) { m.set(M.IRON, BLACK); const n = 2 + (h8(look.seed, 80) * 3 | 0); for (let i = 0; i < n; i++) { const y = top - .52 - i * .035 - .1 * h8(look.seed, 81); m.box(X0, y - .009, .012, X1, y + .009, .032, F | T | B) } if (X1 - X0 > 5) { const x = X0 + (X1 - X0) * h8(look.seed, 82); m.set(M.METAL, col(0xbdb9ad)); m.box(x, top - .85, 0, x + .22, top - .5, .10, F | L | R | T | B) } }
     // tags on the walls
-    if (st !== 9 && !look.posh && r() < .5) { const n = 1 + (r() * 2 | 0); for (let i = 0; i < n; i++) { const x = X0 + r() * Math.max(.1, X1 - X0 - 1), s = slots.find(q => x > q.x0 && x < q.x1) ?? slots[0], w = .5 + r() * .6; if (holes.some(h => x < h[2] && x + w > h[0])) continue; k.c.set(C.SDF, TAGC[r() * 7 | 0]); const t = k.meta.tag[r() * 16 | 0]; k.pic(t, x, s.gy + .8 + r() * .8, x + w, s.gy + .8 + r() * .2 + w * .5 + .6, .052) } }
+    if (st !== 9 && !look.posh && r() < .5) { const n = 1 + (r() * 2 | 0); for (let i = 0; i < n; i++) { const x = X0 + r() * Math.max(.1, X1 - X0 - 1), s = slots.find(q => x > q.x0 && x < q.x1) ?? slots[0], w = .5 + r() * .6, ty0 = s.gy + .8 + r() * .6, ty1 = ty0 + .4 + w * .5; if (ty1 > top - .15 || holes.some(h => x < h[2] && x + w > h[0])) continue; k.c.set(C.SDF, TAGC[r() * 7 | 0]); const t = k.meta.tag[r() * 16 | 0]; k.pic(t, x, ty0, x + w, ty1, .052) } }
   }
   slot(s: Slot, x0: number, y0: number, x1: number, y1: number, look: Look, number: number, r: Rnd, hq: boolean) {
     switch (s.kind) {

@@ -5,7 +5,7 @@ import { FullScreenQuad } from 'three/addons/postprocessing/Pass.js'
 import { LITE, type Ctx } from '../core/ctx'
 import type { CityGround } from './ground'
 import { TERRAIN_GLSL, terrainTexture } from './marks'
-import { once, readRows } from './pictures'
+import { once, readRows, release } from './pictures'
 import { hash32, rng } from '../core/rng'
 import { InstSet, surfaceSampler, type ViewCull } from './furniture-inst'
 import { FLAY, floatTime, furnitureMaterial, packTint } from './furniture-material'
@@ -23,8 +23,9 @@ uniform float uT; uniform sampler2D uSh, uRel; uniform vec4 uShB, uFr;
 /* metres to the shore line, metres to the sand, calm. Outside the playable box: coast of the 25 m model */
 vec3 shore(vec2 p){ vec2 q = (p-uShB.xy)*uShB.zw; vec3 s = texture2D(uSh,clamp(q,vec2(.002),vec2(.998))).rgb; vec2 o = abs(q-.5)-.5; float ou = smoothstep(-.002,.004,max(o.x,o.y)); vec3 r = vec3((s.r*2.-1.)*32., s.g*s.g*160., s.b); if(ou>0.){ vec2 g = (p-uFr.xy)*uFr.z; float a = (texture2D(uRel,clamp(g,vec2(.001),vec2(.999))).a*2.-1.)*200.; r = mix(r, vec3(clamp(a,-32.,32.),160.,clamp((abs(p.x-700.)<2600.&&p.y>2700.)?.35:0.,0.,1.)), ou); } return r; }
 const vec4 SWA[4] = vec4[4](${SWELL.map(s => `vec4(${s.map(v => v.toFixed(4)).join(',')})`).join(',')});
+const vec4 SWK[4] = vec4[4](${SWELL.map(s => { const k = 6.2831853 / s[2], om = Math.sqrt(9.81 * k); return `vec4(${k.toFixed(5)},${om.toFixed(5)},${s[2].toFixed(4)},${s[3].toFixed(4)})` }).join(',')});
 /* height and slope of the swell; fp = size of what can be resolved here */
-vec4 swell(vec2 p, float fp){ vec4 r = vec4(0.); for(int i=0;i<4;i++){ vec4 w = SWA[i]; float k = 6.2831853/w.z, ph = dot(p,w.xy)*k - sqrt(9.81*k)*uT + float(i)*1.7 + sin(dot(p,vec2(-w.y,w.x))*k*.23+float(i))*1.1; float a = w.w*(1.-smoothstep(w.z*.22,w.z*.5,fp)); float s = sin(ph), c = cos(ph); r.x += a*(s+.22*cos(2.*ph)); r.yz += w.xy*k*a*(c-.44*sin(2.*ph)); r.w += (w.w*w.w-a*a)*k*k*.5; } return r; }
+vec4 swell(vec2 p, float fp){ vec4 r = vec4(0.); for(int i=0;i<4;i++){ vec4 w = SWA[i], q = SWK[i]; float k = q.x, ph = dot(p,w.xy)*k - q.y*uT + float(i)*1.7 + sin(dot(p,vec2(-w.y,w.x))*k*.23+float(i))*1.1; float a = w.w*(1.-smoothstep(w.z*.22,w.z*.5,fp)); float s = sin(ph), c = cos(ph); r.x += a*(s+.22*cos(2.*ph)); r.yz += w.xy*k*a*(c-.44*sin(2.*ph)); r.w += (w.w*w.w-a*a)*k*k*.5; } return r; }
 /* breaking waves that run towards the beach. q = metres from the water line. x height, y foam */
 vec2 breaker(vec2 p, float q){ float n = sin(p.x*.021+p.y*.034)*.5+sin(p.x*-.047+p.y*.031+2.)*.3+sin((p.x+p.y)*.11)*.10; float ph = q/15.+uT/6.5+n*1.25; float f = fract(ph), id = floor(ph); float am = .55+.45*sin(id*2.3+p.x*.013-p.y*.017); float env = (1.-smoothstep(10.,34.,q))*smoothstep(-1.,3.,q)*am; float cr = smoothstep(.0,.10,f)*(1.-smoothstep(.10,.42,f)); float foam = smoothstep(.0,.03,f)*(1.05*exp(-f*mix(9.,17.,smoothstep(4.,16.,q)))+.50*exp(-f*3.2))*(1.-smoothstep(8.,26.,q))*am; return vec2(cr*env*.42, foam); }
 /* terrain under the sheet, metres from the water line, depth of the bed below 0. The terrain model is only valid on the sand side */
@@ -81,7 +82,7 @@ export class Sea {
     Object.assign(this.u, { uSh: { value: sh }, uShB: { value: new THREE.Vector4(m.x0, -(m.y0 + m.h * m.px), 1 / (m.w * m.px), 1 / (m.h * m.px)) }, uTer: { value: T.tex }, uTerB: { value: T.box }, uRip: { value: ripples(ctx.renderer) }, uRel: { value: horizon?.relief ?? null }, uFr: { value: horizon?.frame ?? new THREE.Vector4(0, 0, 0, 0) } })
     // polar sheet: 6 % steps, dense under the rider, 13 km wide
     const A = 176, rs = [0]; for (let r = .7; r < 13400; r = Math.max(r + .45, r * 1.062)) rs.push(r); rs.push(13600); this.rings = rs; this.reach(); const pos = new Float32Array(rs.length * A * 3), ix: number[] = []; rs.forEach((r, i) => { for (let a = 0; a < A; a++) { const t = (a + (i & 1) * .5) / A * Math.PI * 2; pos.set([Math.sin(t) * r, 0, Math.cos(t) * r], (i * A + a) * 3) } if (i) for (let a = 0; a < A; a++) { const b = (a + 1) % A, p = (i - 1) * A, q = i * A; (i & 1) ? ix.push(p + a, q + a, p + b, p + b, q + a, q + b) : ix.push(p + a, q + a, q + b, p + a, q + b, p + b) } })
-    const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.BufferAttribute(pos, 3)); g.setAttribute('normal', new THREE.BufferAttribute(new Float32Array(pos.length).map((_, i) => i % 3 === 1 ? 1 : 0), 3)); g.setIndex(ix)
+    const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.BufferAttribute(pos, 3)); g.setAttribute('normal', new THREE.BufferAttribute(new Float32Array(pos.length).map((_, i) => i % 3 === 1 ? 1 : 0), 3)); g.setIndex(ix); release(g, true)
     const mt = new THREE.MeshStandardMaterial({ roughness: .1, metalness: 0, transparent: true, depthWrite: true }); mt.defines = { ...(mt.defines ?? {}), MP_GROUND: '-2.' }
     mt.onBeforeCompile = s => {
       Object.assign(s.uniforms, this.u); queueMicrotask(() => { (this.haze.material as THREE.ShaderMaterial).uniforms.uSkyLut = s.uniforms.uSkyLut })
@@ -100,10 +101,13 @@ export class Sea {
           float gust = .62+.55*texture2D(uRip, p/610.+uT*.0011).w+.25*r4.w; float a1 = .62*rp*gust, a2 = .55*rp*gust, a3 = .80*rp, a4 = .62*rp;
           sl += r1.xy*a1+vec2(-r2.y,r2.x)*a2+r3.xy*a3+vec2(r4.y,-r4.x)*a4; var += max(0.,r1.z-dot(r1.xy,r1.xy))*a1*a1+max(0.,r2.z-dot(r2.xy,r2.xy))*a2*a2+max(0.,r3.z-dot(r3.xy,r3.xy))*a3*a3+max(0.,r4.z-dot(r4.xy,r4.xy))*a4*a4;
           /* foam */
-          float lace = texture2D(uRip,p/6.1+sl*.10+uT*vec2(-.010,.004)).w*.62+texture2D(uRip,p/1.9-sl*.06+uT*.006).w*.38; wFoam = 0.; vec2 br = vec2(0.);
+          wFoam = 0.; vec2 br = vec2(0.);
           if(bch>0.){ br = breaker(p,q); sl += (br.x*3.)*normalize(vec2(-.86,-.5))*.35; wFoam = min(br.y*bch*1.05, .86); float edge = (1.-smoothstep(.02,.17,dp))*(1.-smoothstep(1.5,4.,sh.x))*(.75+.35*sin(uT*.83+sin(p.x*.05+p.y*.03)*1.6+1.2)); wFoam = max(wFoam, edge*(1.-wFilm)); }
           float rock = (1.-bch*step(sh.y,26.))*(1.-sh.z)*(1.-smoothstep(0.,7.,sh.x))*step(-3.,sh.x); wFoam = max(wFoam, rock*(.55+.45*sin(uT*.9+p.x*.21-p.y*.17)));
-          float cap = smoothstep(.985,1.05,gust*.62+vH*1.9)*(1.-sh.z)*(1.-bch)*.55; wFoam = max(wFoam,cap*step(.4,sh.x)); float ln = smoothstep(.06,.72,lace), cv_ = clamp(wFoam,0.,1.); wFoam = smoothstep(1.-cv_, 1.35-cv_+fwidth(lace), ln*.65+cv_*.5);
+          float cap = smoothstep(.985,1.05,gust*.62+vH*1.9)*(1.-sh.z)*(1.-bch)*.55; wFoam = max(wFoam,cap*step(.4,sh.x));
+          float lace = 0.5;
+          if(wFoam>0.001||wFilm>0.001){ lace = texture2D(uRip,p/6.1+sl*.10+uT*vec2(-.010,.004)).w*.62+texture2D(uRip,p/1.9-sl*.06+uT*.006).w*.38; }
+          if(wFoam>0.001){ float ln = smoothstep(.06,.72,lace), cv_ = clamp(wFoam,0.,1.); wFoam = smoothstep(1.-cv_, 1.35-cv_+min(.3,fp*.35), ln*.65+cv_*.5); }
           /* body: absorption over the depth, sand seen through it */
           float cosr = sqrt(1.-(1.-V.y*V.y)*.565), pl = dp*(1.+1./cosr); vec3 ab = exp(-pl*vec3(.40,.085,.070)), tu = vec3(1.)-exp(-dp*vec3(.30,.26,.22)); vec3 sandc = vec3(.40,.31,.20)*.80, deep = mix(vec3(.006,.036,.052),vec3(.010,.034,.034),sh.z), shal = vec3(.030,.150,.150); vec3 wat = mix(shal, deep, 1.-exp(-dp*.24)); vec3 body = sandc*ab*(1.-tu)+wat*tu*mix(1.,.8,sh.z); body = mix(body, wat, smoothstep(30.,80.,sh.y));
           body += vec3(.010,.085,.075)*max(0.,vH*3.+br.x*4.)*pow(max(0.,dot(-V.xz,normalize(uFogSun.xz+1e-4))),3.)*(1.-sh.z);
@@ -125,7 +129,7 @@ export class Sea {
     }
     mt.customProgramCacheKey = () => 'sea'; ctx.lit(mt); const me = this.mesh = new THREE.Mesh(g, mt); me.frustumCulled = false; me.receiveShadow = true; me.renderOrder = 30; me.name = 'water'; this.group.add(me)
     // the sky dome is black in the last third of a degree above the horizon: a thin band of haze closes it
-    const hz = new THREE.Mesh(new THREE.CylinderGeometry(1, 1, 1, 48, 1, true), new THREE.ShaderMaterial({ side: THREE.BackSide, transparent: true, depthWrite: false, uniforms: { uSkyLut: { value: null } }, vertexShader: 'varying vec3 vD; varying float vA; void main(){ vec3 d = vec3(position.x, position.y>0.?.017:-.012-max(0.,cameraPosition.y)/11000., position.z); vD = d; vA = position.y>0.?1.:0.; gl_Position = (projectionMatrix*mat4(mat3(viewMatrix))*vec4(d,1.)).xyww; }', fragmentShader: `uniform sampler2D uSkyLut; varying vec3 vD; varying float vA; ${SKY_MAP} void main(){ float e = vD.y/length(vD); gl_FragColor = vec4(texture2D(uSkyLut, skyUV(normalize(vec3(vD.x,.018,vD.z)))).rgb, 1.-smoothstep(.0075,.0165,e)); }` })); hz.frustumCulled = false; hz.renderOrder = 1001; hz.name = 'haze'; this.haze = hz; this.group.add(hz)
+    const hz = new THREE.Mesh(release(new THREE.CylinderGeometry(1, 1, 1, 48, 1, true)), new THREE.ShaderMaterial({ side: THREE.BackSide, transparent: true, depthWrite: false, uniforms: { uSkyLut: { value: null } }, vertexShader: 'varying vec3 vD; varying float vA; void main(){ vec3 d = vec3(position.x, position.y>0.?.017:-.012-max(0.,cameraPosition.y)/11000., position.z); vD = d; vA = position.y>0.?1.:0.; gl_Position = (projectionMatrix*mat4(mat3(viewMatrix))*vec4(d,1.)).xyww; }', fragmentShader: `uniform sampler2D uSkyLut; varying vec3 vD; varying float vA; ${SKY_MAP} void main(){ float e = vD.y/length(vD); gl_FragColor = vec4(texture2D(uSkyLut, skyUV(normalize(vec3(vD.x,.018,vD.z)))).rgb, 1.-smoothstep(.0075,.0165,e)); }` })); hz.frustumCulled = false; hz.renderOrder = 1001; hz.name = 'haze'; this.haze = hz; this.group.add(hz)
   }
   /** everything of one chunk that belongs to the water or the beach, before Furniture.build and Props.build */
   *place(key: string, F: Furniture, P: Props | undefined, ground: CityGround, code: (x: number, z: number) => number): Generator<void> {
@@ -166,11 +170,11 @@ export class Sea {
 }
 /** tile of random wind waves: slope x, slope z, squared slope, foam lace. Mip levels give the variance that is lost at a distance */
 function ripples(r: THREE.WebGLRenderer) {
-  const n = 512, rt = new THREE.WebGLRenderTarget(n, n, { type: THREE.HalfFloatType, wrapS: THREE.RepeatWrapping, wrapT: THREE.RepeatWrapping, minFilter: THREE.LinearMipmapLinearFilter, magFilter: THREE.LinearFilter, generateMipmaps: true, depthBuffer: false, anisotropy: 8 })
+  const n = 512, rt = new THREE.WebGLRenderTarget(n, n, { type: THREE.HalfFloatType, wrapS: THREE.RepeatWrapping, wrapT: THREE.RepeatWrapping, minFilter: THREE.LinearMipmapLinearFilter, magFilter: THREE.LinearFilter, generateMipmaps: true, depthBuffer: false, anisotropy: LITE ? 4 : 8 })
   const q = new FullScreenQuad(new THREE.ShaderMaterial({ depthTest: false, depthWrite: false, vertexShader: 'varying vec2 vUv; void main(){ vUv = uv; gl_Position = vec4(position.xy,0.,1.); }', fragmentShader: `varying vec2 vUv;
   float h1(float n){ return fract(sin(n*127.1)*43758.5453); } vec2 h2(vec2 p, float n){ p = mod(p,n); vec3 a = fract(vec3(p.xyx)*vec3(.1031,.1030,.0973)); a += dot(a,a.yzx+33.33); return fract((a.xx+a.yz)*a.zy); }
   float cell(vec2 p, float n){ vec2 i = floor(p), f = fract(p); float a = 9., b = 9.; for(int y=-1;y<=1;y++) for(int x=-1;x<=1;x++){ vec2 g = vec2(x,y); float d = length(g+h2(i+g,n)-f); if(d<a){ b = a; a = d; } else if(d<b) b = d; } return b-a; }
   void main(){ vec2 s = vec2(0.); for(int i=0;i<72;i++){ float f = float(i), t = (f+.5)/72., k = 2.5*pow(24.,t); float th = (h1(f+1.)-.5)*2.6*(.55+.9*t)+.52; vec2 K = floor(k*vec2(cos(th),sin(th))+.5); if(dot(K,K)<1.) K = vec2(1.,0.); float ph = 6.2831853*(dot(K,vUv)+h1(f*3.7+9.)); s += normalize(K)*(cos(ph)-.35*sin(2.*ph))*.0235*(1.-.25*t); }
     vec2 w = vUv+.012*vec2(sin(vUv.y*25.13),cos(vUv.x*18.85)); float l = (1.-smoothstep(.0,.42,cell(w*9.,9.)))*.55+(1.-smoothstep(.0,.40,cell(w*21.+.3,21.)))*.45; gl_FragColor = vec4(s, dot(s,s), l); }` }))
-  const o = r.getRenderTarget(); r.setRenderTarget(rt); q.render(r); r.setRenderTarget(o); return rt.texture
+  const o = r.getRenderTarget(); r.setRenderTarget(rt); q.render(r); r.setRenderTarget(o); (q.material as THREE.Material).dispose(); return rt.texture
 }

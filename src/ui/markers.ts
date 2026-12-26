@@ -3,6 +3,7 @@ import * as THREE from 'three'
 import type { Game } from '../game/game'
 import type { Missions } from '../game/missions'
 import { ICON } from './dom'
+import { once } from '../world/pictures'
 const CELL = 256, COLS = 4, NAMES = ['paella', 'butane', 'tourist', 'key', 'descent', 'phone', 'speech', 'rose', 'camera', 'flag', 'star', 'arrow', 'up'], ACC = 0xe4561b
 const svgImage = (n: string, col: string, cut: string) => new Promise<HTMLImageElement>((ok, ko) => { const i = new Image(); i.onload = () => ok(i); i.onerror = ko; i.src = 'data:image/svg+xml,' + encodeURIComponent(ICON[n].replace('<svg', `<svg xmlns="http://www.w3.org/2000/svg" width="200" height="200" fill="${col}" color="${col}"`).replace(/var\(--cut,#fff\)/g, cut)) })
 const image = (u: string) => new Promise<HTMLImageElement>((ok, ko) => { const i = new Image(); i.onload = () => ok(i); i.onerror = ko; i.src = u })
@@ -13,7 +14,7 @@ function octagon(g: Game, x: number, z: number, r: number, w: number, P: number[
 export class Markers {
   private mat: THREE.MeshStandardMaterial; private jobs: { id: string; m: THREE.Mesh; x: number; z: number; y: number }[] = []; private jobRing: THREE.Mesh; private ring: THREE.Mesh; private tile: THREE.Mesh; private geo = new Map<string, THREE.BufferGeometry>(); private shaft: THREE.Mesh; private flat: THREE.MeshBasicMaterial; private sMat: THREE.ShaderMaterial; private y = 0; private exp = 1; private r = 0
   constructor(private game: Game, private mis: Missions) {
-    const cv = document.createElement('canvas'); cv.width = cv.height = CELL * COLS; const tex = new THREE.CanvasTexture(cv); tex.colorSpace = THREE.SRGBColorSpace; tex.anisotropy = 4; void this.paint(cv).then(() => { tex.needsUpdate = true })
+    const cv = document.createElement('canvas'); cv.width = cv.height = CELL * COLS; const tex = new THREE.CanvasTexture(cv); tex.colorSpace = THREE.SRGBColorSpace; tex.anisotropy = 4; void this.paint(cv).then(() => { once(tex); tex.needsUpdate = true })
     const S = game.ctx.scene; this.mat = game.ctx.lit(new THREE.MeshStandardMaterial({ map: tex, emissiveMap: tex, emissive: 0xffffff, emissiveIntensity: .3, roughness: .22, metalness: 0 }))
     this.flat = new THREE.MeshBasicMaterial({ color: ACC, transparent: true, opacity: .82, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -4, polygonOffsetUnits: -4 }); this.flat.fog = false
     for (const d of mis.defs) { const s = mis.startAt.get(d.id)!; if (!s.ok) continue; const m = new THREE.Mesh(this.box(d.icon), this.mat); m.castShadow = true; m.visible = false; S.add(m); this.jobs.push({ id: d.id, m, x: s.x, z: s.z, y: game.city.height(s.x, s.z) }) }

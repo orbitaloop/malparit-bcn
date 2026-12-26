@@ -45,7 +45,7 @@ node tools/shot.mjs "http://localhost:5199/?play=1&x=-300&z=-430" shots/x.png --
 
 ## Online version
 
-Each push on `main` builds the game twice: GitHub Pages (`.github/workflows/pages.yml`) serves the page, the engine and a full copy of the files; Cloudflare Pages serves the heavy files (`public/_headers`, `public/_redirects`). `public/sw.js` looks in the browser cache, then on Cloudflare, then on GitHub, and checks the SHA-256 of each file. Some Spanish providers block Cloudflare during football matches: `node tools/cdn-lab.mjs silent|closed|page|cut|old` imitates it. Your own copy: `CDN=https://example.org/ npm run build`, or `CDN= npm run build` for none.
+Each push on `main` builds the game twice: GitHub Pages (`.github/workflows/pages.yml`) serves the page, the engine and a full copy of the files; Cloudflare Pages serves the heavy files (`public/_headers`, `public/_redirects`). `public/sw.js` looks in the browser cache, then on Cloudflare, then on GitHub, and checks the SHA-256 of each file. Some Spanish providers block Cloudflare during football matches: `node tools/cdn-lab.mjs silent|closed|page|cut|old` imitates it. Your own copy: `CDN=https://example.org/ npm run build`, or `CDN= npm run build` for none. The online build sends cookieless anonymous stats to PostHog EU only on `orbitaloop.github.io` (disable with `ANALYTICS_KEY= npm run build`).
 
 Interface on phones: `node tools/touch.mjs states --arg sizes=844x390,667x375 --arg langs=es,ca` (too small, cut, covered, outside), `drive` (rides with real touch events), `boot`, `full`, `cost`.
 

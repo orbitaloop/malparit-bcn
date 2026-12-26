@@ -17,7 +17,7 @@ float fh2(vec2 p){ vec3 a = fract(vec3(p.xyx)*.1031); a += dot(a,a.yzx+33.33); r
 vec3 fh3(vec2 p){ vec3 a = fract(vec3(p.xyx)*vec3(.1031,.1030,.0973)); a += dot(a,a.yxz+33.33); return fract((a.xxy+a.yzz)*a.zyx); }`
 const VERT = /* glsl */`
 attribute vec2 aUv, aZH; attribute vec4 aTint, aMat; varying vec4 vFu, vTi; flat varying vec3 vMt; varying float vAo; varying vec3 vWp;`
-const HEAD = /* glsl */`
+const HEAD_BASE = /* glsl */`
 varying vec4 vFu, vTi; flat varying vec3 vMt; varying float vAo; varying vec3 vWp; ${LAYER_GLSL}
 uniform float uNt, uTm; float fRough, fAo, fGlass; vec3 fN, fEm, fV;
 vec3 fSky(vec3 d){
@@ -41,14 +41,15 @@ vec3 fSunD(){
   return vec3(.5,.7,.5);
 #endif
 }
-/** what a window reflects: the sky above the roofs, the houses across the street below */
 /** light of the open sky and of the facades across the street, much less blue than the zenith */
 vec3 fAmb(){ vec3 a = fSky(vec3(0.,1.,0.)); return mix(vec3(dot(a,vec3(.3,.5,.2)))*vec3(1.06,1.,.90), a, .25); }
-vec3 fRefl(vec3 R, vec3 N, float h){
-  float hz = max(length(R.xz),1e-3), D = 19., up = h+R.y/hz*D; vec3 s = fSky(R)*1.2; s = mix(vec3(dot(s,vec3(.3,.5,.2)))*vec3(.94,.99,1.05), s, .42); float sunny = max(dot(-N,fSunD()),0.);
-  vec3 lit = vec3(.46,.39,.31)*(fSunL()*sunny*.22*step(4.+8.*(1.-fSunD().y),up) + fAmb()*1.75+vec3(.05,.03,.015)*uNt*.5); vec3 T = vec3(N.z,0.,-N.x); vec2 q = vec2(dot(R,T)/hz*D+vWp.x+vWp.z, up)/vec2(3.1,3.3); vec2 f = abs(fract(q)-.5); float w = (1.-smoothstep(.17,.21,f.x))*(1.-smoothstep(.32,.36,f.y)); lit *= 1.-.62*w; lit += w*uNt*step(.72,fh2(floor(q)))*vec3(.10,.062,.028);
+/** what a window reflects: the sky above the roofs, the houses across the street below */
+vec3 fRefl(vec3 R, vec3 N, float h, vec3 amb){
+  float hz = max(length(R.xz),1e-3), D = 19., up = h+R.y/hz*D; vec3 s = fSky(R)*1.2; s = mix(vec3(dot(s,vec3(.3,.5,.2)))*vec3(.94,.99,1.05), s, .42); vec3 sd_ = fSunD(); float sunny = max(dot(-N,sd_),0.);
+  vec3 lit = vec3(.46,.39,.31)*(fSunL()*sunny*.22*step(4.+8.*(1.-sd_.y),up) + amb*1.75+vec3(.05,.03,.015)*uNt*.5); vec3 T = vec3(N.z,0.,-N.x); vec2 q = vec2(dot(R,T)/hz*D+vWp.x+vWp.z, up)/vec2(3.1,3.3); vec2 f = abs(fract(q)-.5); float w = (1.-smoothstep(.17,.21,f.x))*(1.-smoothstep(.32,.36,f.y)); lit *= 1.-.62*w; lit += w*uNt*step(.72,fh2(floor(q)))*vec3(.10,.062,.028);
   return mix(lit, s, smoothstep(18.5,20.5,up+2.*fh1(floor(q.x*.25)))); }
-vec3 fPal(float h){ return h<.2 ? vec3(.52,.10,.07) : h<.36 ? vec3(.72,.52,.14) : h<.5 ? vec3(.10,.26,.42) : h<.64 ? vec3(.16,.34,.15) : h<.82 ? vec3(.66,.62,.55) : vec3(.12,.11,.11); }
+vec3 fPal(float h){ return h<.2 ? vec3(.52,.10,.07) : h<.36 ? vec3(.72,.52,.14) : h<.5 ? vec3(.10,.26,.42) : h<.64 ? vec3(.16,.34,.15) : h<.82 ? vec3(.66,.62,.55) : vec3(.12,.11,.11); }`
+const HEAD_WIN = /* glsl */`
 vec3 fCloth(float h){ return h<.22 ? vec3(.045,.045,.05) : h<.42 ? vec3(.60,.53,.42) : h<.56 ? vec3(.74,.72,.68) : h<.68 ? vec3(.07,.10,.19) : h<.77 ? vec3(.36,.07,.09) : h<.87 ? vec3(.25,.27,.15) : h<.94 ? vec3(.22,.31,.44) : vec3(.62,.38,.30); }
 /** things standing just behind the glass of a shop. q metres from the pavement: colour, coverage */
 vec4 fShow(vec2 q, float ty, float sd){
@@ -84,13 +85,14 @@ vec3 fRoom(vec2 p, vec3 d, vec3 B, float ty, float sd, float on, float home, out
   if(home>.5){ if(t==tz){ vec2 a = abs(h.xy-vec2(1.+fh1(sd+7.)*1.2,1.55))-vec2(.34+.2*fh1(sd+8.),.24); if(max(a.x,a.y)<0.) c = max(a.x,a.y)>-.035 ? vec3(.12,.09,.06) : fPal(fh1(sd+9.)); if(h.y<.8 && abs(h.x-B.x*.55)<1.) c = fPal(fh1(sd+10.))*.55; if(h.y<2.05 && h.x<.75) c = vec3(.46,.36,.26); } }
   float dk = mix(.26+.74/(1.+.35*depth*depth), .55+.45*exp(-depth*.15), on); return c*dk + glow*on*vec3(3.5,3.1,2.5); }
 void fWindow(vec3 N, bool shop){
-  vec3 T = vec3(N.z,0.,-N.x); vec3 d = vec3(dot(fV,T), fV.y, -dot(fV,N)); float sd = vMt.y, day = 1.-uNt; vec2 p = vFu.xy; float h1 = fh1(sd), h2 = fh1(sd+40.), h3 = fh1(sd+80.), dep; vec3 amb = fAmb()*vAo+fSunL()*.02; vec3 c;
+  vec3 T = vec3(N.z,0.,-N.x); vec3 d = vec3(dot(fV,T), fV.y, -dot(fV,N)); float sd = vMt.y, day = 1.-uNt; vec2 p = vFu.xy; float h1 = fh1(sd), h2 = fh1(sd+40.), h3 = fh1(sd+80.), dep; vec3 amb0 = fAmb(), amb = amb0*vAo+fSunL()*.02; vec3 c;
   if(shop){ vec3 B = vec3(6.5,3.3,5.5); float px = fwidth(p.x)+fwidth(p.y); p.x = mod(p.x,B.x); p.y = clamp(p.y,.02,3.2); float ty = vMt.z; float open = ty>6.5&&ty<7.5 ? 0. : ty>4.5&&ty<5.5 ? step(.15,h1) : 1.; float lv = mix(.32,1.,open)*.20*day+open*.13*uNt*step(.18,h2); vec3 lc = ty>1.5&&ty<2.5 ? vec3(1.,.74,.44) : ty>3.5&&ty<4.5 ? vec3(.92,1.,1.) : ty>4.5 ? vec3(1.,.82,.58) : vec3(1.,.90,.74); c = fRoom(p,d,B,ty,sd,min(1.,open),0.,dep)*(lc*lv+amb*.26*day/(1.+.4*dep));
     if(ty<6.6||ty>7.5){ float zd = ty>1.5&&ty<2.5 ? .95 : .55; vec2 q = p+d.xy/max(d.z,.05)*zd; vec4 sh = fShow(q,ty,sd); if(d.z>.12) c = mix(c, sh.rgb*(lc*lv*1.25+amb*.34*day+fSunL()*.012*day), sh.a); } c = mix(c, vec3(.30,.26,.21)*(lc*lv*1.1+amb*.12*day), .85*smoothstep(.05,.22,px)); }
   else { vec3 B = vec3(3.1,2.75,3.4); p.x = clamp(p.x,.01,3.09); p.y = clamp(p.y,.01,2.7); float on = step(h1, uNt*.52)*step(.25,uNt); float warm = h2; vec3 lc = warm<.62 ? vec3(1.,.66,.34) : warm<.86 ? vec3(1.,.84,.62) : vec3(.72,.86,1.); if(h3>.93) lc = mix(vec3(.35,.5,1.),vec3(.8,.85,1.),.5+.5*sin(uTm*3.+7.*sin(uTm*1.7+sd))); vec3 L = lc*on*(.05+.13*h3)+amb*.22*day; c = fRoom(p,d,B,0.,sd,on,1.,dep)*L;
     // curtains: a pair of nets, an opaque pair, or none
     vec2 e = p+d.xy/max(d.z,.05)*.10; float op = h2<.40 ? .10+.75*h3 : h2<.62 ? .55+.6*h3 : 2.; float x = abs(e.x-1.55)/.62; if(x>op){ vec4 lace = texture(uFA, vec3(e.x/.6+sd*.13, e.y*.3, 25.)); vec3 cc = h2<.40 ? vec3(.80,.78,.72) : mix(vec3(.62,.50,.36),fPal(h1),.35); float a = h2<.40 ? .72 : .97; c = mix(c, cc*lace.r*lace.r*(amb*.42*day+lc*on*(.05+.12*h3)*.55), a); } }
-  float ct = clamp(d.z,0.,1.), F0 = !shop&&vMt.z>.5 ? .42 : .11, F = F0+(1.-F0)*pow(1.-ct,4.); vec3 R = reflect(fV, normalize(N+vec3(fh1(sd+11.)-.5,fh1(sd+12.)-.5,fh1(sd+13.)-.5)*.018)); fEm += c*(1.-F) + fRefl(R,N,vFu.z)*F; fRough = .07; fGlass = 1.; }
+  float ct = clamp(d.z,0.,1.), F0 = !shop&&vMt.z>.5 ? .42 : .11, F = F0+(1.-F0)*pow(1.-ct,4.); vec3 R = reflect(fV, normalize(N+vec3(fh1(sd+11.)-.5,fh1(sd+12.)-.5,fh1(sd+13.)-.5)*.018)); fEm += c*(1.-F) + fRefl(R,N,vFu.z,amb0)*F; fRough = .07; fGlass = 1.; }`
+const HEAD_MURAL = /* glsl */`
 /** invented mural on a blind wall */
 vec3 fMural(vec2 u, float sd){
   float k = floor(fh1(sd)*3.); vec3 a = fPal(fh1(sd+1.)), b = fPal(fh1(sd+2.)), c = vec3(.74,.68,.56); vec3 o = c;
@@ -103,9 +105,9 @@ const COLOR = /* glsl */`
 #ifdef FAR
 if(L>=64){
   int lay = L-64; vec2 cell = floor(u), f = fract(u); vec3 hc = fh3(cell+sd*1.7); if(mod(par,4.)>1.5){ float r = hc.x; lay = ${FAR_GF}+(r<.34?1:r<.62?0:r<.74?2:r<.86?3:r<.94?5:4); }
-  vec4 a = texture(uFarA, vec3(u,float(lay))), b = texture(uFarN, vec3(u,float(lay))); vec2 m = u*vec2(3.,3.3); vec4 nz = texture(uFA, vec3(m*.11+sd*.037,0.)); vec3 c = a.rgb*a.rgb; float st = texture(uFA, vec3(m.x*.35+sd*.21, m.y*.022, 0.)).b; float gr = smoothstep(.42,.75,st*.6+nz.x*.5); float wa = clamp(a.a*2.-1.,0.,1.), bl = 1.-abs(a.a*2.-1.); if(lay<${FAR_GF}) c = mix(c, c*uBl[int(vTi.a*255.+.5)], bl); c = mix(c, c*tint*(.80+.42*nz.y)*mix(vec3(1.),vec3(.66,.63,.60),gr*.45), wa); c *= .92+.16*nz.x;
+  vec4 a = texture(uFarA, vec3(u,float(lay))), b = texture(uFarN, vec3(u,float(lay))); vec2 m = u*vec2(3.,3.3); vec4 nz = texture(uFA, vec3(m*.11+sd*.037,0.)); vec3 c = a.rgb*a.rgb; float wa = clamp(a.a*2.-1.,0.,1.), bl = 1.-abs(a.a*2.-1.); if(lay<${FAR_GF}) c = mix(c, c*uBl[int(vTi.a*255.+.5)], bl); if(wa>.001){ float st = texture(uFA, vec3(m.x*.35+sd*.21, m.y*.022, 0.)).b; float gr = smoothstep(.42,.75,st*.6+nz.x*.5); c = mix(c, c*tint*(.80+.42*nz.y)*mix(vec3(1.),vec3(.66,.63,.60),gr*.45), wa); } c *= .92+.16*nz.x;
   fN = vec3(b.rg*2.-1.,0.); fN.z = sqrt(max(.05,1.-dot(fN.xy,fN.xy))); fAo *= mix(.35,1.,b.b); float g = b.a; diffuseColor.rgb = c;
-  if(g>.02){ float day = 1.-uNt; vec3 R = reflect(fV,gN); float ct = clamp(-dot(fV,gN),0.,1.), F0 = lay>=108&&lay<120 ? .40 : .13, F = F0+(.9-F0)*pow(1.-ct,3.); bool gf = lay>=${FAR_GF}&&lay<${FAR_GF + 8}; float on = gf ? step(.3,hc.z)*uNt : step(hc.y,uNt*.52)*step(.25,uNt); vec3 lc = gf ? vec3(1.,.82,.56) : hc.z<.62 ? vec3(1.,.66,.34) : hc.z<.86 ? vec3(1.,.84,.62) : vec3(.72,.86,1.); vec3 amb = fAmb(); float cu = step(.45,hc.x)*(.35+.65*step(hc.y,.6)); vec3 inn = vec3(.40,.35,.28)*(amb*(.05+.13*cu)*day + lc*on*(gf?.26:.10+.16*hc.x)); vec3 e = inn*(1.-F)+fRefl(R,gN,hh)*F; fEm += e*g; diffuseColor.rgb *= 1.-g; fRough = mix(.9,.12,g); fGlass = g; }
+  if(g>.02){ float day = 1.-uNt; vec3 R = reflect(fV,gN); float ct = clamp(-dot(fV,gN),0.,1.), F0 = lay>=108&&lay<120 ? .40 : .13, F = F0+(.9-F0)*pow(1.-ct,3.); bool gf = lay>=${FAR_GF}&&lay<${FAR_GF + 8}; float on = gf ? step(.3,hc.z)*uNt : step(hc.y,uNt*.52)*step(.25,uNt); vec3 lc = gf ? vec3(1.,.82,.56) : hc.z<.62 ? vec3(1.,.66,.34) : hc.z<.86 ? vec3(1.,.84,.62) : vec3(.72,.86,1.); vec3 amb = fAmb(); float cu = step(.45,hc.x)*(.35+.65*step(hc.y,.6)); vec3 inn = vec3(.40,.35,.28)*(amb*(.05+.13*cu)*day + lc*on*(gf?.26:.10+.16*hc.x)); vec3 e = inn*(1.-F)+fRefl(R,gN,hh,amb)*F; fEm += e*g; diffuseColor.rgb *= 1.-g; fRough = mix(.9,.12,g); fGlass = g; }
 } else
 #endif
 if(L<32){
@@ -118,13 +120,18 @@ if(L<32){
   else c *= .90+.20*nz.y;
   float sp = exp(-max(hh,0.)*1.5)*step(-3.,hh); c *= mix(vec3(1.),vec3(.52,.49,.45),sp*(.45+.6*nz.x)*step(abs(gN.y),.6)); if(gN.y>.7) c *= .72+.45*nz.x;
   fAo *= mix(.80,1.,smoothstep(.2,.5,Nn.b)); diffuseColor.rgb = c; if(par>.5&&L==15) fEm += c*uNt*.16;
-} else if(L==40||L==41){ fWindow(gN,L==41); diffuseColor.rgb = vec3(0.); }
+}
+#ifdef NEAR_WIN
+else if(L==40||L==41){ fWindow(gN,L==41); diffuseColor.rgb = vec3(0.); }
+#endif
 else if(L==42){ float w = 1.; if(par>1.5){ float q = fract(uTm*.33); vec2 g2 = vec2(vFu.x,hh); float ph = floor(mod(uTm*.5,3.)); w = ph<1. ? .35+.65*step(fract(hh*1.6-uTm*.8),.5) : ph<2. ? .35+.65*step(.5,fract(uTm*2.)) : 1.; w *= .75+.25*step(.3,fract(hh*28.)); } fEm = tint*w*mix(1.5,.34,uNt); diffuseColor.rgb = tint*.2; fRough = .4; }
+#ifdef FAR
 else if(L==44){ vec4 A = texture(uFA, vec3(u*.33,7.)); vec4 nz = texture(uFA, vec3(u*.11,0.)); diffuseColor.rgb = mix(fMural(u*vec2(1.,1.)-vec2(0.,1.),sd)*(.75+.4*nz.y), A.rgb*A.rgb*.8, smoothstep(.62,.70,nz.x*.7+nz.z*.4)); }
+#endif
 }`
 const CUTCOLOR = /* glsl */`
 { float mode = vMt.x, sd = vMt.y, par = vMt.z; vec2 px = vFu.xy*64.; vec4 t = texture2D(uCut, px/uCs); vec2 dx = dFdx(px), dy = dFdy(px); float lod = .5*log2(max(dot(dx,dx),dot(dy,dy))); vec3 tint = vTi.rgb*vTi.rgb; float a; fV = normalize(vWp-cameraPosition); fRough = .62; fAo = vAo; fGlass = 0.; fN = vec3(0.,0.,1.); fEm = vec3(0.);
-  if(mode>3.5){ a = .36; diffuseColor.rgb = vec3(.10,.12,.12); fRough = .1; vec3 N = cross(dFdx(vWp),dFdy(vWp)); N /= max(length(N),1e-9); if(dot(N,fV)>0.) N = -N; float F = .10+.9*pow(1.-clamp(-dot(N,fV),0.,1.),4.); fEm = fRefl(reflect(fV,N),N,vFu.z)*F*1.4; }
+  if(mode>3.5){ a = .36; diffuseColor.rgb = vec3(.10,.12,.12); fRough = .1; vec3 N = cross(dFdx(vWp),dFdy(vWp)); N /= max(length(N),1e-9); if(dot(N,fV)>0.) N = -N; float F = .10+.9*pow(1.-clamp(-dot(N,fV),0.,1.),4.); fEm = fRefl(reflect(fV,N),N,vFu.z,fAmb())*F*1.4; }
   else if(mode<.5||mode>1.5){ float w = max(fwidth(t.r)*.75,.004); a = mix(smoothstep(.5-w,.5+w,t.r), min(1.,t.g*1.12), smoothstep(-.2,1.4,lod)); diffuseColor.rgb = tint; if(mode>1.5) fEm = tint*mix(.0,.42,uNt); }
   else { a = lod<0. ? smoothstep(.35,.65,t.g) : min(1.,t.g*1.1); vec3 ac = par>9.5 ? vec3(.015) : par<.5 ? vec3(.62,.05,.09) : par<1.5 ? vec3(.70,.20,.32) : par<2.5 ? vec3(.75,.72,.68) : par<3.5 ? vec3(.62,.30,.05) : par<4.5 ? vec3(.36,.10,.42) : par<5.5 ? vec3(.70,.55,.08) : fPal(fh1(sd)); float g = t.r/max(t.g,.05); g = min(1.,t.g>.5?t.r/t.g:t.r*1.6); diffuseColor.rgb = mix(tint*(par>9.5?.55+.45*g:g*g*1.25), ac*(.5+.6*g), clamp(t.b/max(t.g,.1),0.,1.)); fRough = .85; if(par<5.5) fEm = vec3(0.); }
   a += (fh2(gl_FragCoord.xy)-.5)*.22*step(.02,a)*step(a,.98); diffuseColor.a = clamp(a,0.,1.); if(diffuseColor.a < CUT_MIN) discard; }`
@@ -135,12 +142,13 @@ export async function makeFacadeMaterials(ctx: Ctx, base: string): Promise<Facad
   const tex = makeFacadeTextures(ctx.renderer, low ? 256 : 512, low ? 4 : 8); lap()
   const night = { value: 0 }, time = { value: 0 }, mt = { value: MTILE }, cs = { value: new THREE.Vector2(meta.w, meta.h) }, far = bakeModules(ctx.renderer, tex, cut, meta); lap()
   const make = (kind: 'shell' | 'near' | 'cut') => {
-    const m = new THREE.MeshStandardMaterial({ roughness: .9, metalness: 0 }); m.name = 'facade-' + kind; m.shadowSide = THREE.DoubleSide; m.defines = { ...(m.defines ?? {}), MP_GROUND: '(vMpW.y-vFu.z)', ...(kind === 'shell' ? { FAR: 1 } : {}) }
+    const m = new THREE.MeshStandardMaterial({ roughness: .9, metalness: 0 }); m.name = 'facade-' + kind; m.shadowSide = THREE.DoubleSide; m.defines = { ...(m.defines ?? {}), MP_GROUND: '(vMpW.y-vFu.z)', ...(kind === 'shell' ? { FAR: 1 } : kind === 'near' ? { NEAR_WIN: 1 } : {}) }
     if (kind === 'cut') { m.side = THREE.DoubleSide; m.alphaToCoverage = smooth(ctx.quality); m.defines.CUT_MIN = m.alphaToCoverage ? '.06' : '.5' }
+    const head = HEAD_BASE + (kind === 'near' ? '\n' + HEAD_WIN : kind === 'shell' ? '\n' + HEAD_MURAL : '')
     m.onBeforeCompile = s => {
       Object.assign(s.uniforms, { uFA: { value: tex.albedo }, uFN: { value: tex.normal }, uMt: mt, uNt: night, uTm: time }, kind === 'shell' ? { uFarA: { value: far.albedo }, uFarN: { value: far.normal }, uBl: { value: BLINDS.map(b => new THREE.Vector3(...b.map(v => (v / 255) ** 2))) } } : {}, kind === 'cut' ? { uCut: { value: cut }, uCs: cs } : {})
       s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\n' + VERT).replace('#include <begin_vertex>', '#include <begin_vertex>\nvFu = vec4(aUv/256.,aZH.y/64.,0.); vTi = aTint; vMt = vec3(aMat.x,aMat.y,aMat.w); vAo = aMat.z/255.; vWp = (modelMatrix*vec4(position,1.)).xyz;')
-      s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>').replace('#include <lights_pars_begin>', '#include <lights_pars_begin>\n' + (kind === 'shell' ? `precision highp sampler2DArray; uniform sampler2DArray uFarA, uFarN; uniform vec3 uBl[${BLINDS.length}];\n` : kind === 'cut' ? 'uniform sampler2D uCut; uniform vec2 uCs;\n' : '') + HEAD)
+      s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>').replace('#include <lights_pars_begin>', '#include <lights_pars_begin>\n' + (kind === 'shell' ? `precision highp sampler2DArray; uniform sampler2DArray uFarA, uFarN; uniform vec3 uBl[${BLINDS.length}];\n` : kind === 'cut' ? 'uniform sampler2D uCut; uniform vec2 uCs;\n' : '') + head)
         .replace('#include <map_fragment>', kind === 'cut' ? CUTCOLOR : COLOR).replace('#include <roughnessmap_fragment>', 'float roughnessFactor = clamp(fRough,.04,1.);')
         .replace('#include <normal_fragment_maps>', kind === 'cut' ? '' : `{ vec3 g = inverseTransformDirection(normal, viewMatrix); vec3 T = abs(g.y)>.75 ? vec3(1.,0.,0.) : normalize(vec3(g.z,0.,-g.x)); vec3 Bt = normalize(cross(g,T)); float ds = distance(vWp,cameraPosition); vec3 n = normalize(T*fN.x + Bt*fN.y + g*fN.z); n = normalize(mix(n,g,smoothstep(40.,220.,ds)*.6)); normal = normalize((viewMatrix*vec4(n,0.)).xyz); }`)
         .replace('#include <emissivemap_fragment>', 'totalEmissiveRadiance += fEm;\n#include <emissivemap_fragment>')

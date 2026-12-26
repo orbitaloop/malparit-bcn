@@ -24,7 +24,7 @@ export class MeshOut {
   sky(y: number) { const h = this.skyH - (y - this.gy); if (h <= 0) return 1; const s = h / Math.hypot(h, this.skyD); return 1 - .72 * s }
   v(x: number, y: number, z: number, nx: number, ny: number, nz: number, u: number, w: number, ao = 1) {
     if (this.n >= this.cap) this.grow(); const n = this.n++, k = n * 4, q = 1 / this.q
-    this.pos[k] = Math.round((this.ox + this.tx * x + this.nx * z) * q); this.pos[k + 1] = Math.round((this.oy + y) * q); this.pos[k + 2] = Math.round((this.oz + this.tz * x + this.nz * z) * q)
+    this.pos[k] = Math.max(-32767, Math.min(32767, Math.round((this.ox + this.tx * x + this.nx * z) * q))); this.pos[k + 1] = Math.max(-32767, Math.min(32767, Math.round((this.oy + y) * q))); this.pos[k + 2] = Math.max(-32767, Math.min(32767, Math.round((this.oz + this.tz * x + this.nz * z) * q)))
     this.nor[k] = (this.tx * nx + this.nx * nz) * 127; this.nor[k + 1] = ny * 127; this.nor[k + 2] = (this.tz * nx + this.nz * nz) * 127
     this.uv[n * 2] = Math.round((u + this.u0) * this.uq); this.uv[n * 2 + 1] = Math.round((w + this.v0) * this.uq); this.pos[k + 3] = Math.max(-32000, Math.min(32000, Math.round((y - this.gy) * 64)))
     this.tint[k] = this.r; this.tint[k + 1] = this.g; this.tint[k + 2] = this.b; this.tint[k + 3] = this.a

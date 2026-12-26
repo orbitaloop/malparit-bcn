@@ -88,7 +88,7 @@ export class Game implements GameApi {
   /** back on the nearest street */
   respawn() { const p = this.player.pos, o = this.city.safe(p.x, p.z); if (o.found) this.teleport(o.x, o.z, o.yaw) }
   private began = false
-  start() { if (!this.began && this.mode === 'title') this.hour = START.hour; this.began = true; this.mode = 'play'; this.input.driving = true; this.engine.grade.uniforms.get('uFade')!.value = 1; this.cam.snap(this.player); this.lastHour = -1 }
+  start() { const first = !this.began; if (first && this.mode === 'title') this.hour = START.hour; this.began = true; this.mode = 'play'; this.input.driving = true; this.engine.grade.uniforms.get('uFade')!.value = 1; this.cam.snap(this.player); this.lastHour = -1; if (first) this.ctx.events.emit('gameStart', { vehicle: this.player.kind }) }
   toTitle() { this.mode = 'title'; this.input.driving = false; this.title.restart() }
   pause(on: boolean) { if (this.mode !== 'play' && this.mode !== 'pause') return; this.mode = on ? 'pause' : 'play'; this.input.driving = !on; this.ctx.events.emit('pause', { on }) }
   private action(a: string) { if (this.mode !== 'play') return; const p = this.player; if (a === 'hop') p.hop(); else if (a === 'camera') this.cam.next(); else if (a === 'bell') this.ctx.events.emit('bell', {}); else if (a === 'respawn') this.respawn(); else if (a === 'vehicle' && p.state === 'ride' && Math.abs(p.speed) < 6) if (this.lockVehicle) this.ctx.events.emit('ui', { kind: 'refused' }); else this.setVehicle(BIKE_KINDS[(BIKE_KINDS.indexOf(p.kind) + 1) % BIKE_KINDS.length]) }

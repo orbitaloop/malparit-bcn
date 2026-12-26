@@ -87,7 +87,7 @@ function cloudNoise(r: THREE.WebGLRenderer) {
   float wo(vec2 p, float n){ vec2 i = floor(p), f = fract(p); float d = 1.; for(int y=-1;y<=1;y++) for(int x=-1;x<=1;x++){ vec2 g = vec2(x,y); d = min(d, length(g+h2(i+g,n)-f)); } return 1.-d; }
   void main(){ float a=0.,b=0.,s=.5; for(int i=0;i<6;i++){ float n = 4.*pow(2.,float(i)); a += s*gn(vUv*n,n); s*=.5; } s=.5; for(int i=0;i<4;i++){ float n = 6.*pow(2.,float(i)); b += s*wo(vUv*n,n); s*=.5; } float c=0.; s=.5; for(int i=0;i<4;i++){ float n = 32.*pow(2.,float(i)); c += s*gn(vUv*n,n); s*=.5; }
   gl_FragColor = vec4(a+.5, b, c+.5, gn(vUv*vec2(3.,24.),24.)*.5+.5); }` }))
-  const o = r.getRenderTarget(); r.setRenderTarget(rt); q.render(r); r.setRenderTarget(o); return rt.texture
+  const o = r.getRenderTarget(); r.setRenderTarget(rt); q.render(r); r.setRenderTarget(o); (q.material as THREE.Material).dispose(); return rt.texture
 }
 const DOME = /* glsl */`
 #define SUNDISC

@@ -12,7 +12,7 @@ export interface TerrainGrid { x0: number; y0: number; cell: number; nx: number;
 export interface InitMsg { t: 'init'; /** parsed chunks kept */ keep: number; index: number[][]; CH: number; terrain: TerrainGrid; H: Uint16Array; /** nodes next to water */ wet?: Uint8Array; exclude: [number, number][][]; shops: [number, number, string, number][]; cut: CutMeta; streets?: { names: string[]; seg: Float32Array }; graphUrl?: string }
 /** street axes as flat segments [x0, z0, x1, z1, name index] */
 export function streetNames(gr: { edges: any[]; names: string[] }) { const o: number[] = []; for (const e of gr.edges) if (gr.names[e[5]]) for (let k = 0; k + 3 < e[6].length; k += 2) o.push(e[6][k], e[6][k + 1], e[6][k + 2], e[6][k + 3], e[5]); return { names: gr.names, seg: new Float32Array(o) } }
-export interface Built { main?: Packed; cut?: Packed; ranges?: number[]; cutRanges?: number[]; y?: number }
+export interface Built { main?: Packed; cut?: Packed; ranges?: number[]; cutRanges?: number[]; x?: number; y?: number; z?: number; q?: number }
 /** near tiles per chunk side */ export const TILES = 4
 const CURB = .13, TREF = 20
 interface Wall { ax: number; az: number; tx: number; tz: number; L: number; p: number; type: number; ground: boolean; y0: number; base: number; top: number; n: number; style: number; seed: number; look: Look; tile: number; shops: [number, string, boolean][]; cornerL: boolean; cornerR: boolean; /** ends at an angle with another wall */ endL?: boolean; endR?: boolean; /** the wall with the front door */ main?: boolean; num?: number }
@@ -52,9 +52,13 @@ export class FacadeBuilder {
     const looks = new Map<number, Look>(), s = C / TILES, ends = new Map<number, number[]>(), ek = (x: number, z: number) => Math.round(x * 4) * 65536 + Math.round(z * 4)
     for (let w = 0; w < c.nw; w++) {
       const p = c.wallPart[w]; if (c.skip[p]) continue; const [ax, az, bx, bz] = c.wall.subarray(w * 4, w * 4 + 4), len = Math.hypot(bx - ax, bz - az); if (len < .2) continue; const seed = c.parcel[p], style = c.style[p], q = seed * 16 + style; let look = looks.get(q); if (!look) looks.set(q, look = lookOf(style, seed, c.year[p], posh.has(seed)))
-      const ground = c.wallBase[w] < -1e8, mx = (ax + bx) / 2, mz = (az + bz) / 2, y0 = ground ? Math.min(this.terrain(c.ox + ax, c.oz + az), this.terrain(c.ox + bx, c.oz + bz)) - .6 : c.wallBase[w], ti = Math.max(0, Math.min(TILES - 1, Math.floor((mx + C / 2) / s))), tj = Math.max(0, Math.min(TILES - 1, Math.floor((-mz + C / 2) / s)))
-      const W: Wall = { ax, az, tx: (bx - ax) / len, tz: (bz - az) / len, L: len, p, type: c.wallType[w], ground, y0, base: c.base[p], top: c.top[p], n: c.floors[p], style, seed, look, tile: tj * TILES + ti, shops: [], cornerL: false, cornerR: false }; const n = c.walls.push(W) - 1
-      if (W.type === STREET && ground) for (const [x, z] of [[ax, az], [bx, bz]]) { const e = ek(x, z); (ends.get(e) ?? ends.set(e, []).get(e)!).push(n) }
+      const ground = c.wallBase[w] < -1e8, tx = (bx - ax) / len, tz = (bz - az) / len, parts = len > 56 ? Math.ceil(len / 48) : 1, sl = len / parts
+      for (let q0 = 0; q0 < parts; q0++) {
+        const sx0 = ax + tx * sl * q0, sz0 = az + tz * sl * q0, sx1 = q0 + 1 === parts ? bx : ax + tx * sl * (q0 + 1), sz1 = q0 + 1 === parts ? bz : az + tz * sl * (q0 + 1)
+        const mx = (sx0 + sx1) / 2, mz = (sz0 + sz1) / 2, y0 = ground ? Math.min(this.terrain(c.ox + sx0, c.oz + sz0), this.terrain(c.ox + sx1, c.oz + sz1)) - .6 : c.wallBase[w], ti = Math.max(0, Math.min(TILES - 1, Math.floor((mx + C / 2) / s))), tj = Math.max(0, Math.min(TILES - 1, Math.floor((-mz + C / 2) / s)))
+        const W: Wall = { ax: sx0, az: sz0, tx, tz, L: sl, p, type: c.wallType[w], ground, y0, base: c.base[p], top: c.top[p], n: c.floors[p], style, seed, look, tile: tj * TILES + ti, shops: [], cornerL: false, cornerR: false }; const n = c.walls.push(W) - 1
+        if (W.type === STREET && ground) for (const [x, z] of [[sx0, sz0], [sx1, sz1]]) { const e = ek(x, z); (ends.get(e) ?? ends.set(e, []).get(e)!).push(n) }
+      }
     }
     // one front door per parcel, on its longest street wall; house numbers grow along the street like the real ones
     const big = new Map<number, Wall>(); for (const w of c.walls) if (w.type === STREET && w.ground) { const b = big.get(w.seed); if (!b || w.L > b.L) big.set(w.seed, w) } for (const w of big.values()) { w.main = true; w.num = this.houseNumber(c.ox + w.ax + w.tx * w.L / 2, c.oz + w.az + w.tz * w.L / 2, -w.tz, w.tx, w.seed) }
@@ -83,9 +87,21 @@ export class FacadeBuilder {
   private place(k: Kit | { m: MeshOut; c?: MeshOut }, c: Chunk, w: Wall, cx: number, cz: number, y: number) { for (const o of [k.m, k.c]) { if (!o) continue; o.frame(w.ax - cx, w.base - y, w.az - cz, w.tx, w.tz); const gy = this.terrain(c.ox + w.ax + w.tx * w.L / 2, c.oz + w.az + w.tz * w.L / 2) + CURB - w.base; o.gy = gy; o.skyD = w.type === COURT ? 11 : w.type === PARTY ? 40 : w.style === 1 ? 7 : TREF; o.skyH = Math.max(6, Math.min(26, w.top - w.base - gy)) * (w.type === PARTY ? .3 : 1); o.seed = w.seed & 255 } }
   // ---------------------------------------------------------------- near: every window modelled
   near(k: number, tile: number): Built {
-    const c = this.chunk(k), C = this.m.CH, s = C / TILES, cx = (tile % TILES + .5) * s - C / 2, cz = C / 2 - (Math.floor(tile / TILES) + .5) * s, y = Math.round(this.terrain(c.ox + cx, c.oz + cz)), a = new MeshOut(NEAR_Q, 65536), b = new MeshOut(NEAR_Q, 16384, 4), kit = new Kit(a, b, this.m.cut), G = new GroundFloor(kit)
-    for (const w of c.walls) if (w.tile === tile && w.type === STREET && w.ground) { this.place(kit, c, w, cx, cz, y); this.street(c, w, kit, G) }
-    return { main: a.pack(), cut: b.pack(), y }
+    const c = this.chunk(k), ws = c.walls.filter(w => w.tile === tile && w.type === STREET && w.ground)
+    if (!ws.length) return {}
+    let x0 = 1e9, x1 = -1e9, y0 = 1e9, y1 = -1e9, z0 = 1e9, z1 = -1e9
+    for (const w of ws) {
+      const bx = w.ax + w.tx * w.L, bz = w.az + w.tz * w.L, wt = w.base + w.look.gfh + (w.n - 1) * w.look.fh + 2
+      if (w.ax < x0) x0 = w.ax; if (w.ax > x1) x1 = w.ax; if (bx < x0) x0 = bx; if (bx > x1) x1 = bx
+      if (w.az < z0) z0 = w.az; if (w.az > z1) z1 = w.az; if (bz < z0) z0 = bz; if (bz > z1) z1 = bz
+      if (w.y0 < y0) y0 = w.y0; if (wt > y1) y1 = wt
+    }
+    const cx = (x0 + x1) * .5, y = Math.round((y0 + y1) * .5), cz = (z0 + z1) * .5
+    const ext = Math.max(x1 - cx, y1 - y, y - y0, z1 - cz) + 4
+    let q = NEAR_Q; while (ext / q > 32000) q *= 2
+    const a = new MeshOut(q, 65536), b = new MeshOut(q, 16384, 4), kit = new Kit(a, b, this.m.cut), G = new GroundFloor(kit)
+    for (const w of ws) { this.place(kit, c, w, cx, cz, y); this.street(c, w, kit, G) }
+    return { main: a.pack(), cut: b.pack(), x: c.ox + cx, y, z: c.oz + cz, q }
   }
   private street(c: Chunk, w: Wall, k: Kit, G: GroundFloor) {
     const m = k.m, l = w.look, d = l.d, nb = this.bays(w), W = w.L, t = l.gfh + (w.n - 1) * l.fh, r = rng((w.seed * 7919 + Math.round(w.ax * 13) * 31 + Math.round(w.az * 13)) >>> 0), bot = w.y0 - w.base, number = w.num ?? 1

@@ -3,7 +3,7 @@ import * as THREE from 'three'
 import { LITE } from '../core/ctx'
 
 /** Gives the memory of an array back at once (Safari 17.4 and later) instead of the day the garbage collector passes. Nobody may use the array, or another view of its buffer, afterwards */
-export function free(a: ArrayBufferView | ArrayBuffer | null | undefined) { const b = a && (ArrayBuffer.isView(a) ? a.buffer : a); if (b instanceof ArrayBuffer) (b as { transfer?: (n: number) => ArrayBuffer }).transfer?.(0) }
+export function free(a: ArrayBufferView | ArrayBuffer | null | undefined) { const b = a && (ArrayBuffer.isView(a) ? a.buffer : a); if (b instanceof ArrayBuffer && !(b as { detached?: boolean }).detached) (b as { transfer?: (n: number) => ArrayBuffer }).transfer?.(0) }
 
 /** the raw pixels, no colour or alpha conversion. Close the bitmap once it is used */
 export async function decode(url: string, o: ImageBitmapOptions = {}): Promise<ImageBitmap> { const r = await fetch(url); if (!r.ok) throw new Error(url + ' ' + r.status); return createImageBitmap(await r.blob(), { colorSpaceConversion: 'none', premultiplyAlpha: 'none', ...o }) }

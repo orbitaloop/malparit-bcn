@@ -3,6 +3,7 @@ import * as THREE from 'three'
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js'
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js'
 import { rng } from '../core/rng'
+import { once } from '../world/pictures'
 import type { CharMesh, Rest, Sex } from './chars-skel'
 export interface GearOpts { helmetColor?: string; packColor?: string }
 const V = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z), D2R = Math.PI / 180, sm = (a: number, b: number, x: number) => { const t = Math.min(1, Math.max(0, (x - a) / (b - a))); return t * t * (3 - 2 * t) }
@@ -36,7 +37,7 @@ function paint(helmet: string, pack: string) {
   const flat = (x: number, c: string, n: number) => { m.fillStyle = c; m.fillRect(x, 832, 256, 192); const I = m.getImageData(x, 832, 256, 192), J = b.getImageData(x, 832, 256, 192); for (let i = 0; i < I.data.length; i += 4) { const q = (r() - .5) * n; for (let c2 = 0; c2 < 3; c2++) { I.data[i + c2] += q * 255; J.data[i + c2] = 128 + q * 380 } } m.putImageData(I, x, 832); b.putImageData(J, x, 832) }
   flat(0, '#6f4226', .06); flat(256, '#1d1d1e', .02); flat(512, '#2b2b2d', .1); flat(768, '#9b9c9e', .02)
   { const J = b.getImageData(0, 0, N, N); for (let y = 0; y < N; y++) { const row = y < 256 ? .56 : y < 768 ? .95 : y < 832 ? .82 : 0; for (let x = 0; x < N; x++) J.data[(y * N + x) * 4 + 1] = 255 * (row || [.6, .7, .95, .34][x >> 8]) } b.putImageData(J, 0, 0) }
-  const T = (c: HTMLCanvasElement, s: boolean) => { const t = new THREE.CanvasTexture(c); t.flipY = false; t.colorSpace = s ? THREE.SRGBColorSpace : THREE.NoColorSpace; t.anisotropy = 8; return t }; return atlas = { map: T(cm, true), bump: T(cb, false) }
+  const T = (c: HTMLCanvasElement, s: boolean) => { const t = once(new THREE.CanvasTexture(c)); t.flipY = false; t.colorSpace = s ? THREE.SRGBColorSpace : THREE.NoColorSpace; t.anisotropy = 8; return t }; return atlas = { map: T(cm, true), bump: T(cb, false) }
 }
 /** plain geometry with uv in an atlas region */
 const region = (g: THREE.BufferGeometry, k: keyof typeof R, su = 1, sv = 1) => { const u = g.attributes.uv as THREE.BufferAttribute, [x, y, w, h] = R[k]; for (let i = 0; i < u.count; i++) u.setXY(i, x + w * (.02 + .96 * (Math.abs(u.getX(i) * su) % 1.0001)), y + h * (.02 + .96 * (Math.abs((1 - u.getY(i)) * sv) % 1.0001))); return g }

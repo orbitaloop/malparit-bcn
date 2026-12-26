@@ -15,7 +15,7 @@ interface Chunk { cx: number; cz: number; it: Map<FKind, number[] | Float32Array
 const SG = 10, SC = 25
 export class Furniture {
   readonly group = new THREE.Group(); readonly signals: Signal[]; readonly models: Record<FKind, Model>; readonly lamps: Float32Array; stats = { n: 0, tris: 0 }
-  private sets: { k: FKind; m: Model; near: InstSet; far?: InstSet; cast: number }[] = []; private by = new Map<string, [string, number][]>(); private chunks = new Map<string, Chunk>(); private sigAt = new Map<number, [string, FKind, number]>(); private near: Chunk[] = []; private nk = ''; private classic = new Set<string>(); private halo?: THREE.Points; private halU = { uN: { value: 0 }, uH: { value: 900 }, uF: { value: 0 } }
+  private sets: { k: FKind; m: Model; near: InstSet; far?: InstSet; cast: number }[] = []; private active: { s: { k: FKind; m: Model; near: InstSet; far?: InstSet; cast: number }; chunks: { cx: number; cz: number; a: Float32Array }[] }[] = []; private by = new Map<string, [string, number][]>(); private chunks = new Map<string, Chunk>(); private sigAt = new Map<number, [string, FKind, number]>(); private near: Chunk[] = []; private nk = ''; private classic = new Set<string>(); private halo?: THREE.Points; private halU = { uN: { value: 0 }, uH: { value: 900 }, uF: { value: 0 } }
   constructor(private ctx: Ctx, private ground: CityGround, private cull: ViewCull, private code: Code, private data: Record<string, number[][]>, private zones: { cell: number; classic: number[][]; old: number[][] }) {
     const mat = furnitureMaterial(ctx, false), dep = furnitureDepth(false); this.models = furnitureModels(); for (const c of zones.classic) for (let a = -1; a < 2; a++) for (let b = -1; b < 2; b++) this.classic.add((c[0] + a) + ',' + (c[1] + b))
     for (const k in this.models) { const m = this.models[k as FKind], cast = ctx.quality === 'low' ? Math.min(1, m.cast) : m.cast; this.sets.push({ k: k as FKind, m, cast, near: new InstSet(this.group, m.geo, mat, cull, { layout: FLAY, cap: 32, cast: [0, 1].slice(0, cast), depth: dep, shadowGeo: m.far && cast > 1 ? undefined : undefined }), far: m.far && new InstSet(this.group, m.far, mat, cull, { layout: FLAY, cap: 64 }) }) }
@@ -63,11 +63,17 @@ export class Furniture {
       for (let b = b0; b <= b1; b++) for (let a = a0; a <= a1; a++) for (let k = c.grid[a + b * SG]; k < c.grid[a + b * SG + 1]; k++) { const o = k * 5, dx = S[o] - x, dz = S[o + 1] - z, q = r + S[o + 2]; if (dx * dx + dz * dz < q * q) cb(S[o], S[o + 1], S[o + 2], KINDS[S[o + 4]], S[o + 3]) } }
   }
   update() {
-    const { cull, ctx } = this, ex = cull.x, ez = cull.z, k = Math.floor(ex / 40) + ',' + Math.floor(ez / 40), Q = ctx.quality === 'low' ? .55 : ctx.quality === 'medium' ? .8 : 1; if (k !== this.nk) { this.nk = k; this.near = []; for (const c of this.chunks.values()) if (c.grid && Math.max(Math.abs(c.cx - ex), Math.abs(c.cz - ez)) < 125 + 540) this.near.push(c) }
+    const { cull, ctx } = this, ex = cull.x, ez = cull.z, k = Math.floor(ex / 40) + ',' + Math.floor(ez / 40), Q = ctx.quality === 'low' ? .55 : ctx.quality === 'medium' ? .8 : 1
+    if (k !== this.nk) {
+      this.nk = k; this.near = []; for (const c of this.chunks.values()) if (c.grid && Math.max(Math.abs(c.cx - ex), Math.abs(c.cz - ez)) < 125 + 540) this.near.push(c)
+      const prev = new Set(this.active.map(x => x.s)); this.active = []
+      for (const s of this.sets) { const chunks: { cx: number; cz: number; a: Float32Array }[] = []; for (const c of this.near) { const a = c.it.get(s.k) as Float32Array | undefined; if (a && a.length) chunks.push({ cx: c.cx, cz: c.cz, a }) } if (chunks.length) { this.active.push({ s, chunks }); prev.delete(s) } }
+      for (const s of prev) { s.near.begin(); s.near.end(); s.far?.begin(); s.far?.end() }
+    }
     let n = 0, tr = 0
-    for (const s of this.sets) {
+    for (const { s, chunks } of this.active) {
       const { m } = s, D2 = (m.dist * Q) ** 2, F2 = m.far ? (m.farD! * Q) ** 2 : 1e12, h2 = m.h * .5, R = Math.max(h2, m.geo.boundingSphere!.radius); s.near.begin(); s.far?.begin()
-      for (const c of this.near) { const a = c.it.get(s.k) as Float32Array | undefined; if (!a) continue; const qx = Math.max(0, Math.abs(c.cx - ex) - 128), qz = Math.max(0, Math.abs(c.cz - ez) - 128); if (qx * qx + qz * qz > D2) continue
+      for (const { cx, cz, a } of chunks) { const qx = Math.max(0, Math.abs(cx - ex) - 128), qz = Math.max(0, Math.abs(cz - ez) - 128); if (qx * qx + qz * qz > D2) continue
         for (let o = 0; o < a.length; o += 8) { const x = a[o], z = a[o + 2], dx = x - ex, dz = z - ez, d = dx * dx + dz * dz; if (d > D2) continue; const y = a[o + 1] + h2; if (cull.view(x, y, z, R)) { n++; if (d < F2) { s.near.main.push(a, o); tr += s.near.tris } else { s.far!.main.push(a, o); tr += s.far!.tris } } for (let q = 0; q < s.cast; q++) if (d < 14400 && cull.shadow(q, x, y, z, R)) s.near.sh[q]?.push(a, o) } }
       s.near.end(); s.far?.end()
     } this.stats.n = n; this.stats.tris = tr
