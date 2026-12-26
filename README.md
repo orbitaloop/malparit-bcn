@@ -4,6 +4,8 @@
 
 A browser game, half open-world chaos, half love letter to a city. The map is not inspired by Barcelona, it *is* Barcelona: the buildings come from the land registry with their real footprint, number of floors and year, the street trees from the city inventory, and the streets, squares, fountains and hills are where they are. The playable area is about 5 by 6 km, from Montjuïc to Sant Pau and Park Güell, with the old town, the Eixample, Gràcia and the beaches. The accidents are slapstick. The insults come in Catalan, Spanish and the language of the tourist you just hit, with a translation, and you collect them like stickers.
 
+**Two projects, one city:** this is the game. The city alone, without the scooters and the insults, is [Barcelona 3D](https://github.com/orbitaloop/barcelona-3d), a free base for your own game, simulation or map.
+
 ![The title screen above the Sagrada Família](docs/img/title.webp)
 
 | | |
@@ -93,6 +95,18 @@ The licence obliges you to keep the copyright notice, which carries this request
 ## Improve this version
 
 **Are you a developer, or good with AI? Pull requests are welcome, and there is plenty to improve.** Speed on old phones, Windows, Linux and gamepads nobody has tested, new jobs, better insults: ideas and the few rules are in [CONTRIBUTING.md](CONTRIBUTING.md). AI-written code is fine (this game is full of it) as long as you tried it in the game yourself.
+
+### Wanted: volunteers to make the city more real
+
+This is the help we would love most. The footprints, heights and trees are real, but the facades are invented and many places are still missing. If you know Barcelona, 3D modelling, shaders or open data, pick something:
+
+- **Truer facades**: colours, materials, balconies and corner shapes closer to the real streets.
+- **More monuments**: Palau de la Música, Santa Maria del Mar, Mercat de Sant Antoni, Hospital Clínic, more of the Park Güell.
+- **More city**: Sants, Les Corts, Sarrià, Poblenou, Sant Andreu and Horta are only a distant backdrop.
+- **Seasons and weather**: it is always 21 June, and it never rains.
+- **Your own street**: tell us what is wrong in it.
+
+The city is shared by both projects, so **send this work to [Barcelona 3D](https://github.com/orbitaloop/barcelona-3d#what-could-be-better)**: we copy it into the game, and every project built on the city gets it too. Changes to the game itself (riding, people, police, jobs, insults) come here.
 
 Not a developer? Bug reports, corrections by people who live there and better insults in your language are just as welcome: [open an issue](https://github.com/orbitaloop/malparit-bcn/issues/new/choose).
 

@@ -37,10 +37,11 @@ GitHub runs these two again on every pull request. The rest of the automatic tes
 
 ## Where to start
 
+- **A more realistic city**, the help we would love most: truer facades, missing monuments and districts, weather. [The list is in the README](README.md#wanted-volunteers-to-make-the-city-more-real).
 - Old and slow phones: loading time, memory, smoothness.
 - Windows, Linux and gamepads: nobody has tested them properly.
 - Insults and translations, above all by native speakers.
 - New jobs, new vehicles, your street if something is wrong in it.
 - The list [Still to do](docs/DEVELOPMENT.md#still-to-do).
 
-The streets, buildings and trees are shared with [Barcelona 3D](https://github.com/orbitaloop/barcelona-3d). Send the improvement to one of the two, we copy it to the other.
+The streets, buildings, trees and monuments are shared with [Barcelona 3D](https://github.com/orbitaloop/barcelona-3d), the city without the game. Send improvements of the city there ([its rules](https://github.com/orbitaloop/barcelona-3d/blob/main/CONTRIBUTING.md)) and improvements of the game here. We copy the city from one to the other.
