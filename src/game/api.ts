@@ -3,6 +3,8 @@ import type * as THREE from 'three'
 import type { Ctx, GroundKind, Quality } from '../core/ctx'
 import type { Input } from '../core/input'
 import type { Colliders } from '../world/collide'
+import type { CityGraph, StreetData } from '../world/city'
+export type { CityGraph, StreetData } from '../world/city'
 import type { CityGround } from '../world/ground'
 import type { BikeKind, BikeSpec, LoadKind } from '../vehicles/bikes'
 import type { Bodies } from './bodies'
@@ -17,8 +19,6 @@ export interface PlayerView {
   /** 0..1 battery (electric) or breath (bikes): spent by the boost, refilled otherwise */ readonly energy: number
   readonly boosting: boolean; readonly skidding: boolean; readonly airborne: boolean; readonly ground: GroundKind; /** name of the street, '' when unknown */ readonly street: string
 }
-export interface CityGraph { nodes: [number, number, number][]; edges: [number, number, number, number, number, number, number[], number[], number[], number][]; names: string[]; walk: { nodes: [number, number][]; edges: [number, number, number, number][] } }
-export interface StreetData { furniture: Record<string, [number, number, number, number][]>; shops: [number, number, string, number][]; parked: [number, number, number, number][] }
 export interface LandmarkInfo { id: string; name: L4; x: number; z: number; radius: number; height: number; fact?: L4 }
 export interface Settings { lang: Lang; quality: Quality; music: number; sfx: number; voices: number; clockSpeed: number; invertY: boolean; reducedMotion: boolean; /** how stubborn the police are, 'normal' unless chosen */ police?: 'easy' | 'normal' | 'hard' }
 export interface GameApi {

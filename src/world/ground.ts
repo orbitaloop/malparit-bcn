@@ -2,7 +2,7 @@
 import * as THREE from 'three'
 import type { Ctx, Ground, GroundKind } from '../core/ctx'
 import { makeGroundTextures, TILE, TILE_Y } from './ground-textures'
-import { binStream } from '../core/bin'
+import { binStream, PACKED } from '../core/bin'
 import { free, release, send } from './pictures'
 import { order } from './ground-order.mjs'
 export const CURB = 0.13
@@ -40,7 +40,7 @@ export class CityGround implements Ground {
   private constructor(meta: any, h: ArrayBuffer) { this.CH = meta.chunk; this.T = meta.terrain; this.H = new Uint16Array(h); this.bounds = meta.bounds }
   static async load(base = './data/') {
     const [m, h] = await Promise.all([fetch(base + 'ground.json').then(r => r.json()), fetch(base + 'terrain.bin').then(r => r.arrayBuffer())]), g = new CityGround(m, h), ix = [...m.index as number[][]].sort((a, b) => a[2] - b[2])
-    await records(base + 'ground.bin', ix, (k, buf) => { const [i, j] = ix[k]; g.chunks.set(i + ',' + j, new GroundChunk(i, j, import.meta.env.DEV ? buf : order(buf, true) /* the published file has another order, see ground-order.mjs */)) }); return g
+    await records(base + 'ground.bin', ix, (k, buf) => { const [i, j] = ix[k]; g.chunks.set(i + ',' + j, new GroundChunk(i, j, !PACKED ? buf : order(buf, true) /* the published file has another order, see ground-order.mjs */)) }); return g
   }
   /** terrain only, without curbs. z is south, so the grid uses y = -z */
   terrain(x: number, z: number) {

@@ -30,7 +30,6 @@ export interface LandmarkDef {
 }
 interface Item { def: LandmarkDef; group: THREE.Group; lods: (THREE.Mesh | undefined)[]; level: number; state: 0 | 1 | 2; ry: number; cy: number }
 
-const url = (f: string) => `${import.meta.env.BASE_URL}assets/landmarks/${f}`
 const LAYER_PX = 512
 /** port cable car: Miramar, Jaume I, Sant Sebastia. [x, z, metres above the ground] */
 const CABLE: [number, number, number][] = [[176, 1924.7, 9], [820.4, 1664.8, 73], [1430, 1552, 67.5]]
@@ -52,10 +51,11 @@ export class Landmarks implements System {
   private cars: { it: Item; side: number }[] = []
   private path: { x: number; y: number; z: number }[] = []
   private along: number[] = []
+  private base: string = import.meta.env.BASE_URL; private url(f: string) { return `${this.base}assets/landmarks/${f}` }
   private loader = new GLTFLoader().setMeshoptDecoder(MeshoptDecoder)
 
-  static async load(ctx: Ctx, opt: { only?: string[]; eager?: boolean } = {}): Promise<Landmarks> {
-    const lm = new Landmarks(ctx)
+  static async load(ctx: Ctx, opt: { only?: string[]; eager?: boolean; /** folder that holds assets/, ends with a slash */ base?: string } = {}): Promise<Landmarks> {
+    const lm = new Landmarks(ctx); if (opt.base) lm.base = opt.base; const url = (f: string) => lm.url(f)
     const [json, a, n, far] = await Promise.all([
       fetch(url('landmarks.json')).then(r => r.json()) as Promise<{ metal: number[]; detail: number[]; micro: number; landmarks: LandmarkDef[] }>,
       stripTexture(url('detail_a.webp'), LAYER_PX, ctx.renderer, { srgb: true, anisotropy: 8 }), stripTexture(url('detail_n.webp'), LAYER_PX, ctx.renderer, { anisotropy: 8 }), lm.loader.loadAsync(url('far.glb'))])
@@ -219,7 +219,7 @@ export class Landmarks implements System {
     try {
       const twin = this.items.find(o => o.def === it.def && o.state === 2)?.lods[0]
       if (twin) { const m = new THREE.Mesh(twin.geometry, this.material); m.matrixAutoUpdate = false; m.matrix.copy(twin.matrix); m.castShadow = m.receiveShadow = true; m.visible = false; it.group.add(m); m.updateMatrixWorld(true); it.lods[0] = m }
-      else { const f = await this.loader.loadAsync(url(it.def.file)); f.scene.updateMatrixWorld(true); f.scene.traverse(o => { if ((o as THREE.Mesh).isMesh) this.settle(it, it.lods[0] = this.adopt(o as THREE.Mesh, it.group, 0)) }); if (it.def.drape) this.drape(it, it.lods[0]); if (it.lods[0]) release(it.lods[0].geometry) }
+      else { const f = await this.loader.loadAsync(this.url(it.def.file)); f.scene.updateMatrixWorld(true); f.scene.traverse(o => { if ((o as THREE.Mesh).isMesh) this.settle(it, it.lods[0] = this.adopt(o as THREE.Mesh, it.group, 0)) }); if (it.def.drape) this.drape(it, it.lods[0]); if (it.lods[0]) release(it.lods[0].geometry) }
       it.state = 2; it.level = -1; this.stats.loaded++
     } catch (e) { console.error('landmark', it.def.id, e) } finally { this.busy-- }
   }

@@ -68,6 +68,16 @@ mkdir -p ../raw/osmfr && curl -L -o ../raw/osmfr/barcelona.osm.pbf https://downl
 
 `fetch.py` keeps what it already has: run it again if a server refused some tiles. The other parts are separate: facades (`facades_cut.py`), monuments (`landmarks_build.sh`), vehicles (`vehicles/build_cars.sh`, `vehicles/build_bikes.sh`), characters (`characters_fetch.py`, `characters_tex.py`, then `tools/chars-*.mjs`), the small textures of the phone version (`small_textures.py`, after the characters and the vehicles), sound (`voices_fetch.py`, then `voices.py`, needs `ffmpeg`). This sequence was run piece by piece while the game was made, never in one go on a clean computer: expect a few stones on the road.
 
+## Sharing the city with Barcelona 3D
+
+`src/world`, the pipeline and most of `src/core` are the same files as in [Barcelona 3D](https://github.com/orbitaloop/barcelona-3d), the city without the game. An improvement made on one side is meant to be copied to the other. With both folders side by side, this shows what differs:
+
+```bash
+diff -rq src/world ../barcelona-3d/src/world; diff -rq src/core ../barcelona-3d/src/core; diff -rq pipeline ../barcelona-3d/pipeline
+```
+
+Expected differences: in `src/core`, `bin.ts` (the city project always reads packed files), `events.ts`, `geo.mjs`, and the files only one side has (input, statistics, offline files). In `pipeline`, comments and the scripts for vehicles, characters and sounds, which stay here. After a copy, run `npx tsc --noEmit` and look at the city in both projects. City files (`public/data`) are copied after `npm run pack` on the Barcelona 3D side.
+
 ## Still to do
 
 1. Over budget: old town (about 6.8 ms for the buildings, limit 5), sea seen from the beach (1.5 ms, limit 1), draw calls in some squares (up to 1143, limit 900).

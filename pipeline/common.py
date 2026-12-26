@@ -4,6 +4,7 @@ from pyproj import Transformer
 ROOT = Path(__file__).resolve().parent.parent
 RAW = ROOT / "raw"
 OUT = ROOT / "public" / "data"
+(ROOT / "shots").mkdir(exist_ok=True)   # pictures to check each step
 UA = {"User-Agent": "city-game-build/1.0"}
 # lat/lon box: Montjuic + Placa Espanya (SW) to Sant Pau + Park Guell (N), sea on the E
 LAT0, LAT1, LON0, LON1 = 41.3640, 41.4165, 2.1440, 2.2040

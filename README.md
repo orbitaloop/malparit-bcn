@@ -74,6 +74,8 @@ TypeScript, [three.js](https://threejs.org) and [Rapier](https://rapier.rs), no 
 
 You do not need the pipeline to play or to change the game: its results are in `public/`.
 
+Only want the city, without the scooters and the insults? It is a project of its own: [Barcelona 3D](https://github.com/orbitaloop/barcelona-3d), a base for other games, simulations and maps.
+
 ## Contributing
 
 Bug reports, corrections by people who live there, better insults in your language: open an issue or a pull request. House rules for the insults: rude and funny, never about skin, religion, gender, sexuality, disability or body, and never about origin either (the only exception is a pair of affectionate nicknames that Catalans give to people from Barcelona). Nobody dies and no child is ever hit.

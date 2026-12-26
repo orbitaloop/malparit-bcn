@@ -199,7 +199,7 @@ if __name__ == "__main__":
     H = terrain.grid(); sd = shapely.union_all(P["areas"].get("sand", []) or [shapely.Polygon()]); X, Y = np.meshgrid(terrain.GX0 + np.arange(terrain.NX) * terrain.CELL, terrain.GY0 + np.arange(terrain.NY) * terrain.CELL)
     if P["sea"] and not sd.is_empty:
         q = shapely.points(X, Y); ds = shapely.distance(q, sd); inland = ~shapely.contains_xy(shapely.union_all(P["sea"]), X, Y); dl = shapely.distance(q, shapely.union_all(P["sea"])); nq = ds < 60
-        H = np.where(nq & ~inland, -1.6, np.where((ds < 1) & inland, np.minimum(H, .25 + dl * .055), H)).astype("f4"); np.save(RAW / "tin.npy", H); log("beach nodes", int((nq & ~inland).sum()))
+        H = np.where(nq & ~inland, -1.6, np.where((ds < 1) & inland, np.minimum(H, .25 + dl * .055), H)).astype("f4"); np.save(RAW / "tin.npy", H); terrain._H = H; log("beach nodes", int((nq & ~inland).sum()))
     keys = only or [(i, j) for i in range(int(D.bounds[0] // CH), int(D.bounds[2] // CH) + 1) for j in range(int(D.bounds[1] // CH), int(D.bounds[3] // CH) + 1)]
     res = {}
     with ProcessPoolExecutor(3, initializer=setup, initargs=(RAW / "ground_in.pkl",)) as ex:

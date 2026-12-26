@@ -16,6 +16,7 @@ export interface BuildingsOpts {
   /** street.json shops: [x, z, osmKind, hasTerrace] */ shops?: Shop[]
   /** draw distance in metres, default 3000, 2400 on a phone */ view?: number
   /** graph.json, for the names on the marble street plates and the great avenues. When it is missing the workers read it from the browser cache */ graph?: { edges: any[]; names: string[] }
+  /** folder that holds data/ and assets/, ends with a slash */ base?: string
 }
 export interface FacadeInfo { /** closest point of the wall */ x: number; z: number; /** outward normal */ nx: number; nz: number; dist: number; style: number; year: number; floors: number; /** height of the roof above the sea */ top: number; shop?: { kind: string; x: number; z: number } }
 interface Chunk { k: number; i: number; j: number; d: number; shell?: THREE.Mesh; mid?: THREE.Mesh; midCut?: THREE.Mesh; shellSt: 0 | 1 | 2; midSt: 0 | 1 | 2; sIdx?: Uint16Array | Uint32Array; sR?: number[]; mIdx?: Uint16Array | Uint32Array; mR?: number[]; cIdx?: Uint16Array | Uint32Array; cR?: number[]; tiles: Tile[]; key: string; /** the shell on screen: 0 full, 1 light, 2 lightest */ lite?: number; /** another version is on its way */ up?: boolean; /** factor of the radius of the fine levels, smaller where the city is dense */ den: number }
@@ -34,9 +35,9 @@ export class Buildings implements System {
     data.index.forEach(([i, j, , len], k) => { const c: Chunk = { k, i, j, den: Math.max(.72, Math.min(1, Math.sqrt(DENSE / Math.max(1, len)))), d: 1e9, shellSt: 0, midSt: 0, tiles: [], key: i + ',' + j }; const s = C / TILES; for (let t = 0; t < TILES * TILES; t++) c.tiles.push({ c, t, x: i * C + (t % TILES + .5) * s, z: -(j * C + (Math.floor(t / TILES) + .5) * s), st: 0, on: false, d: 1e9 }); this.chunks.push(c); this.byCell.set(c.key, c) })
   }
   static async load(ctx: Ctx, data: CityData, ground: CityGround, opts: BuildingsOpts = {}): Promise<Buildings> {
-    const mats = await makeFacadeMaterials(ctx, import.meta.env.BASE_URL + 'assets/facades/'), b = new Buildings(ctx, data, ground, opts, mats), n = LITE ? 1 : Math.max(1, Math.min(3, (navigator.hardwareConcurrency || 4) - 2)), g = ground as any
+    const mats = await makeFacadeMaterials(ctx, (opts.base ?? import.meta.env.BASE_URL) + 'assets/facades/'), b = new Buildings(ctx, data, ground, opts, mats), n = LITE ? 1 : Math.max(1, Math.min(3, (navigator.hardwareConcurrency || 4) - 2)), g = ground as any
     let streets: { names: string[]; seg: Float32Array } | undefined; if (opts.graph) streets = streetNames(opts.graph)
-    const graphUrl = new URL(import.meta.env.BASE_URL + 'data/graph.json', location.href).href
+    const graphUrl = new URL((opts.base ?? import.meta.env.BASE_URL) + 'data/graph.json', location.href).href
     await Promise.all(Array.from({ length: n }, () => new Promise<void>((ok, no) => {
       const w = new Worker(new URL('./building-worker.ts', import.meta.url), { type: 'module' }), s = { w, busy: 0 }; w.onerror = e => { b.stats.errors++; console.error('[buildings] worker', e.message); no(new Error(e.message)) }
       w.onmessage = e => { if (e.data.t === 'ready') { b.workers.push(s); ok(); return } s.busy--; const job = b.jobs.get(e.data.id); b.jobs.delete(e.data.id); if (e.data.error) { b.stats.errors++; console.error('[buildings]', e.data.error) } b.stats.workerMs += e.data.ms || 0; if (job) b.arrived.push({ job, r: e.data }); b.pump() }
