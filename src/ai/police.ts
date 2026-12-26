@@ -17,14 +17,14 @@ import type { Parking } from './parking'
 type Crime = 'sidewalk' | 'red' | 'wrong' | 'people' | 'car' | 'officer' | 'damage' | 'flee'
 /** euros, gravity, words of the ticket */
 const LAW: Record<Crime, [number, number, L4]> = {
-  sidewalk: [100, 1, { fr: 'Conduite sur le trottoir', en: 'Riding on the pavement', es: 'Circular por la acera', ca: 'Circular per la vorera' }],
+  sidewalk: [100, 1, { fr: 'Circulation sur le trottoir', en: 'Riding on the pavement', es: 'Circular por la acera', ca: 'Circular per la vorera' }],
   wrong: [200, 2, { fr: 'Circulation à contresens', en: 'Riding against the traffic', es: 'Circular en sentido contrario', ca: 'Circular en sentit contrari' }],
   red: [200, 3, { fr: 'Feu rouge grillé', en: 'Jumping a red light', es: 'Saltarse un semáforo en rojo', ca: 'Saltar-se un semàfor en vermell' }],
   damage: [300, 4, { fr: 'Motos renversées comme des dominos', en: 'Motorbikes knocked over like dominoes', es: 'Motos tumbadas como fichas de dominó', ca: 'Motos tombades com fitxes de dòmino' }],
-  flee: [500, 5, { fr: 'Refus d\'obtempérer', en: 'Failing to stop for the police', es: 'Desobedecer el alto policial', ca: 'Desobeir l\'ordre d\'aturar-se' }],
+  flee: [500, 5, { fr: 'Refus d’obtempérer', en: 'Failing to stop for the police', es: 'Desobedecer el alto policial', ca: 'Desobeir l’ordre d’aturar-se' }],
   people: [500, 6, { fr: 'Mise en danger des piétons', en: 'Endangering pedestrians', es: 'Poner en peligro a los peatones', ca: 'Posar en perill els vianants' }],
   car: [600, 7, { fr: 'Collision avec un véhicule de police', en: 'Crashing into a police vehicle', es: 'Chocar contra un vehículo policial', ca: 'Xocar contra un vehicle policial' }],
-  officer: [600, 8, { fr: 'Agent renversé dans l\'exercice de ses fonctions', en: 'Knocking down an officer on duty', es: 'Atropellar a un agente de servicio', ca: 'Atropellar un agent de servei' }],
+  officer: [600, 8, { fr: 'Agent renversé dans l’exercice de ses fonctions', en: 'Knocking down an officer on duty', es: 'Atropellar a un agente de servicio', ca: 'Atropellar un agent de servei' }],
 }
 /** small offences alone never bring the whole force */
 const CAP: Record<Crime, number> = { sidewalk: 1.9, wrong: 2.3, red: 2.9, damage: 2.9, people: 3.9, car: 4.9, officer: 5.6, flee: 5.6 }
