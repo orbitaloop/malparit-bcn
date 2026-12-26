@@ -118,4 +118,4 @@ A French person who settled near Barcelona, fell for the city and is learning Ca
 
 ## Licences
 
-Code under the [MIT licence](LICENSE). The map data, voices, characters and fonts have their own open licences: see [CREDITS.md](CREDITS.md). In short: © OpenStreetMap contributors (ODbL), Dirección General del Catastro, Ajuntament de Barcelona, Instituto Geográfico Nacional, Microsoft Rocketbox, Piper voices (CC BY-SA).
+Code under the [MIT licence](LICENSE). The map data, voices, characters and fonts have their own open licences: see [CREDITS.md](CREDITS.md). In short: © OpenStreetMap contributors (ODbL), Dirección General del Catastro, Ajuntament de Barcelona, Instituto Geográfico Nacional, Microsoft Rocketbox, voices by Piper (CC BY-SA) and Qwen3-TTS.
