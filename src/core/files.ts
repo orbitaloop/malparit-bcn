@@ -7,7 +7,8 @@ export async function fastFiles() {
     const cdn = (local && P.get('cdn')) || __CDN__, url = new URL(`sw.js?v=${__FILES__}&cdn=${encodeURIComponent(cdn)}`, new URL('./', location.href)).href
     const ready = () => s.controller?.scriptURL === url
     // the worker of this very version must answer, not the one of a previous visit
-    const wait = new Promise<void>(ok => { const see = () => { if (ready()) ok() }; s.addEventListener('controllerchange', see); setTimeout(ok, 4000) })
+    // While an older one is in charge it would give the files of its own version, which this code may not be able to read (Safari on iPhone, 26 December 2026): wait much longer for the new one. Without any worker the files come straight from the host, no need to insist
+    const wait = new Promise<void>(ok => { const see = () => { if (ready()) ok() }; s.addEventListener('controllerchange', see); setTimeout(ok, s.controller ? 40000 : 4000) })
     await s.register(url, { updateViaCache: 'none' }); if (!ready()) await wait
   } catch (e) { console.warn('files', e) }
 }
