@@ -80,11 +80,13 @@ Only want the city, without the scooters and the insults? It is a project of its
 
 The game is open source, so take it: fix it, change it, publish your own version, even a paid one. New insults, new jobs, another vehicle, a kinder city or a worse one, most of it is in `src/game`. If you only want the streets, start from [Barcelona 3D](https://github.com/orbitaloop/barcelona-3d).
 
-**If you publish a modified version, please credit [Simple AI Studio](https://simpleaistudio.com)** where players can see it, in your credits or on your page. For example:
+**If you publish a modified version, please credit [Simple AI Studio](https://simpleaistudio.com) with a link** where players can see it, in your credits or on your page. Ready to copy:
 
-> Based on MALPARIT! by Simple AI Studio
+```html
+Based on <a href="https://github.com/orbitaloop/malparit-bcn">MALPARIT!</a> by <a href="https://simpleaistudio.com/">Simple AI Studio</a>
+```
 
-The licence obliges you to keep the copyright notice, which names the studio, in every copy of the code. The visible credit is a request, and a link is welcome. The data and the voices have their own terms, see [Licences](#licences). Then open an issue to show us what you made.
+The licence obliges you to keep the copyright notice, which carries this request, in every copy of the code. The data and the voices have their own terms, see [Licences](#licences). Then open an issue to show us what you made.
 
 To improve this version: bug reports, corrections by people who live there and better insults in your language are welcome as issues or pull requests. House rules for the insults: rude and funny, never about skin, religion, gender, sexuality, disability or body, and never about origin either (the only exception is a pair of affectionate nicknames that Catalans give to people from Barcelona). Nobody dies and no child is ever hit.
 
