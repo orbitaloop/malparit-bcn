@@ -8,3 +8,5 @@ shots/
 .env
 .publish/
 !public/clip.mp4
+!public/press/*.mp4
+!public/press/*.zip
