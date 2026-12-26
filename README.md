@@ -90,7 +90,13 @@ Based on <a href="https://github.com/orbitaloop/malparit-bcn">MALPARIT!</a> by <
 
 The licence obliges you to keep the copyright notice, which carries this request, in every copy of the code. The data and the voices have their own terms, see [Licences](#licences). Then open an issue to show us what you made.
 
-To improve this version: bug reports, corrections by people who live there and better insults in your language are welcome as issues or pull requests. House rules for the insults: rude and funny, never about skin, religion, gender, sexuality, disability or body, and never about origin either (the only exception is a pair of affectionate nicknames that Catalans give to people from Barcelona). Nobody dies and no child is ever hit.
+## Improve this version
+
+**Are you a developer, or good with AI? Pull requests are welcome, and there is plenty to improve.** Speed on old phones, Windows, Linux and gamepads nobody has tested, new jobs, better insults: ideas and the few rules are in [CONTRIBUTING.md](CONTRIBUTING.md). AI-written code is fine (this game is full of it) as long as you tried it in the game yourself.
+
+Not a developer? Bug reports, corrections by people who live there and better insults in your language are just as welcome: [open an issue](https://github.com/orbitaloop/malparit-bcn/issues/new/choose).
+
+House rules for the insults: rude and funny, never about skin, religion, gender, sexuality, disability or body, and never about origin either (the only exception is a pair of affectionate nicknames that Catalans give to people from Barcelona). Nobody dies and no child is ever hit.
 
 ## Who made it
 
