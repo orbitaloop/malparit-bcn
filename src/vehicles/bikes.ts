@@ -74,6 +74,8 @@ function geometry(name: string, bin: Uint8Array) {
 }
 const COLORS: Record<BikeKind, [number, number, number, number]> = { patinet: [0x4b4e54, .5, 0xe2560c, 0], bici: [0xb5121b, .0, 0xe6e5e0, 0], ebike: [0x6b7257, .15, 0x1b1c1e, 0], fixie: [0x17403f, .25, 0xc9501a, 0], cargo: [0x1e2b2f, .1, 0xc98a2b, 0] }
 const _p = new THREE.Vector3()
+/** rad/s that the legs on a fixed gear never pass: exact when slow, the game is much faster than a real fixie and 80 km/h would be 225 turns a minute */
+const SPIN = 11.5
 export function createBike(kind: BikeKind, ctx: Ctx): Bike {
   const meta = (metaJson as any)['bike_' + kind], spec = BIKE_SPECS[kind], Sh = vehShared(ctx), root = new THREE.Group(); root.name = 'bike-' + kind
   const bones: THREE.Bone[] = Array.from({ length: 13 }, () => new THREE.Bone()), pos: THREE.Vector3[] = bones.map(() => new THREE.Vector3())
@@ -108,7 +110,7 @@ export function createBike(kind: BikeKind, ctx: Ctx): Bike {
       const v = s.speed, dt = s.dt; Sh.night.value = ctx.sun.night; Sh.time.value = ctx.t; dist += v * dt
       bones[B.wheelF].rotation.x = (dist / meta.front.r) % 6.283185; bones[B.wheelR].rotation.x = (dist / meta.rear.r) % 6.283185
       bones[B.steer].quaternion.copy(q.setFromAxisAngle(axis, s.steer)); if (meta.bar) bones[B.bar].quaternion.copy(q.setFromAxisAngle(baxis, s.steer))
-      if (meta.crank) { const gear = meta.crank.ratio, fixed = meta.crank.fixed; let w = v / meta.rear.r / gear; if (!fixed) w = THREE.MathUtils.clamp(w, 0, 11) * ((s.pedal ?? 0) > .02 ? 1 : 0); last += (w - last) * Math.min(1, dt * 9); if (fixed) last = w; crank += last * dt; api.crank = crank; bones[B.crank].rotation.x = crank % 6.283185; bones[B.pedalL].rotation.x = -bones[B.crank].rotation.x + pd; bones[B.pedalR].rotation.x = -bones[B.crank].rotation.x + pd; U.uChain.value = ((crank * meta.crank.ring) % .0254) }
+      if (meta.crank) { const gear = meta.crank.ratio, fixed = meta.crank.fixed; /* ratio = sprocket / chainring: the pedals turn slower than the wheel */ let w = v / meta.rear.r * gear; if (fixed) w = SPIN * Math.tanh(w / SPIN); else w = THREE.MathUtils.clamp(w, 0, 11) * ((s.pedal ?? 0) > .02 ? 1 : 0); last += (w - last) * Math.min(1, dt * 9); if (fixed) last = w; crank += last * dt; api.crank = crank; bones[B.crank].rotation.x = crank % 6.283185; bones[B.pedalL].rotation.x = -bones[B.crank].rotation.x + pd; bones[B.pedalR].rotation.x = -bones[B.crank].rotation.x + pd; U.uChain.value = ((crank * meta.crank.ring) % .0254) }
       const sf = s.suspF ?? 0, sr = s.suspR ?? 0, wb = meta.wheelbase, zf = meta.front.p[2], zr = meta.rear.p[2], pit = Math.atan2(sf - sr, wb), b0 = bones[0]
       b0.rotation.x = pit; b0.position.y = -(sf * -zr + sr * zf) / wb
       const fl = bones[B.forkL], sw = bones[B.swing]; fl.position.copy(pos[B.forkL]).sub(pos[B.steer]).addScaledVector(axis, sf)
