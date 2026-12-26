@@ -1,12 +1,13 @@
 /** Decoder for the packed vehicle meshes (meshopt streams). */
 import type * as THREE from 'three'
+import { bin } from '../core/bin'
 import { MeshoptDecoder } from 'three/addons/libs/meshopt_decoder.module.js'
 export interface PackEntry { nv: number; ni: number; scale: number; bbox: number[][]; lods: number[][][]; s: Record<'p' | 'n' | 'u' | 'd' | 'i', number[]>; [k: string]: any }
 export interface Streams { P: Int16Array; N: Int16Array; U: Int16Array; D: Uint8Array; I: Uint32Array }
 const packs = new Map<string, WeakRef<Promise<Uint8Array>>>()
 /** the same file asked twice (bikes of the player and of the others) is loaded once, and forgotten when nobody holds it */
 export function fetchPack(url: string): Promise<Uint8Array> {
-  let p = packs.get(url)?.deref(); if (!p) packs.set(url, new WeakRef(p = MeshoptDecoder.ready.then(() => fetch(url)).then(async r => { if (!r.ok) throw new Error(`${url}: ${r.status}`); return new Uint8Array(await r.arrayBuffer()) }))); return p
+  let p = packs.get(url)?.deref(); if (!p) packs.set(url, new WeakRef(p = Promise.all([bin(url), MeshoptDecoder.ready]).then(([b]) => new Uint8Array(b)))); return p
 }
 export function decode(e: PackEntry, bin: Uint8Array): Streams {
   const v = (k: 'p' | 'n' | 'u' | 'd', st: number) => { const t = new Uint8Array(e.nv * st), [o, l] = e.s[k]; MeshoptDecoder.decodeVertexBuffer(t, e.nv, st, bin.subarray(o, o + l)); return t }

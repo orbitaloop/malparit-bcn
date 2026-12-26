@@ -4,13 +4,17 @@
  *  - It always tries to come back up, even in a slow game, keeps the sharper picture if it costs nothing, and waits longer each time that this was too much. */
 const SLOW = 19.5, FINE = 17.8, STEP = .85, SETTLE = .6, WINDOW = 1.6, WAIT = 6, LOCK = 30
 export class Pace {
-  scale: number; readonly floor: number
+  scale: number; floor: number
   private ms: number[] = []; private sum = 0; private skip = 3; private from = 0; private up = 0; private before = 0; private calm = 0; private wait = WAIT; private locked = 0; private lock = LOCK; private lockMs = 0
   constructor(floor: number, start = 1) { this.floor = floor; this.scale = this.clamp(start) }
   private clamp(k: number) { return Math.min(1, Math.max(this.floor, Number.isFinite(k) ? k : 1)) }
   private set(k: number) { const n = this.clamp(k); this.ms.length = 0; this.sum = 0; this.skip = SETTLE; if (Math.abs(n - this.scale) < 1e-4) return false; this.scale = n; return true }
   /** nothing is being tried: this value is worth keeping for the next game */
   get steady() { return !this.from && !this.up }
+  /** a lower resolution is not possible, or gains nothing */
+  get stuck() { return this.steady && (this.scale <= this.floor + 1e-4 || this.locked > 0) }
+  /** goes straight to a resolution, even below the floor (ease.ts tries everything at once) */
+  jump(k: number) { this.from = this.up = this.calm = 0; this.pause(); this.scale = Math.min(1, Math.max(.4, k)) }
   /** forgets the pictures measured so far (page hidden, loading) */
   pause(s = 1) { this.ms.length = 0; this.sum = 0; this.skip = Math.max(this.skip, s) }
   /** another quality: what was learnt is no longer true */

@@ -4,6 +4,7 @@
  *  const audio = await AudioEngine.create(ctx)            // loads the packs, silent until the first gesture
  *  each frame:  audio.setListener(camPos, camYaw, vel); audio.vehicle({...}); audio.ambience({...})
  *  WebAudio axes are the axes of the contract: yaw 0 looks along +Z and the right ear is on -X. */
+import { get } from '../core/early'
 import { LITE, type Ctx, type GroundKind } from '../core/ctx'
 import { INSULTS, LINES, type Archetype } from '../game/insults'
 import workletSource from './vehicle-worklet.js?raw'
@@ -80,11 +81,11 @@ export class AudioEngine {
   /** things that need a regular beat (radio) */ readonly tickers = new Set<() => void>()
   /** what could not be loaded, for the test page */ readonly missing: string[] = []
 
-  static async create(ctx?: Pick<Ctx, 'events'> | null, o: { gestures?: boolean; /** wait for the voices too */ all?: boolean } = {}): Promise<AudioEngine> {
+  static async create(ctx?: Pick<Ctx, 'events'> | null, o: { gestures?: boolean; /** wait for the voices too */ all?: boolean; /** the voices and the street wait for this */ after?: Promise<unknown>; /** called once they are there, or failed */ then?: () => void } = {}): Promise<AudioEngine> {
     const e = new AudioEngine(); if (ctx?.events) { ctx.events.on('pause', p => { e.paused = p.on; e.applyVolumes(.12) }); streetSounds(e, ctx.events) }
     try { const s = JSON.parse(localStorage.getItem('malparit.audio') ?? '{}'); for (const k in DEFAULTS) if (typeof s.v?.[k] === 'number') e.volumes[k as Bus] = clamp(s.v[k], 0, 1); e.muted = !!s.muted } catch { /* private window */ }
-    // the voices and the background of the street are 5 MB: they arrive while the player looks at the title. Whoever talks before that moves his lips
-    const later = Promise.all([e.loadSheet('amb').then(() => { const m = { ...e.mix }; for (const k in e.mix) e.mix[k as keyof AmbienceMix] = 0; e.ambience(m) }), e.loadVoices()]); await Promise.all([e.loadSheet('sfx'), o.all ? later : null])
+    // the voices and the background of the street are 5 MB: they arrive while the player looks at the title, once nothing else needs the network. Whoever talks before that moves his lips
+    const later = Promise.resolve(o.after).then(() => Promise.all([e.loadSheet('amb').then(() => { const m = { ...e.mix }; for (const k in e.mix) e.mix[k as keyof AmbienceMix] = 0; e.ambience(m) }), e.loadVoices()])); if (o.then) void later.catch(() => { }).then(o.then); await Promise.all([e.loadSheet('sfx'), o.all ? later : null])
     if (o.gestures !== false && typeof addEventListener !== 'undefined') {
       // a phone only accepts the end of a touch as a gesture, not its beginning. They stay for ever: after a phone call the next touch wakes the sound up if nothing else did
       const go = (ev: Event) => { if (ev.type !== 'pointerdown' || (ev as PointerEvent).pointerType === 'mouse') e.unlock() }; for (const k of ['pointerdown', 'keydown', 'touchend', 'click'] as const) addEventListener(k, go, { passive: true, capture: true })
@@ -93,7 +94,7 @@ export class AudioEngine {
     return e
   }
   // ------------------------------------------------------------------------------------------------ loading
-  private async bytes(f: string) { const r = await fetch(BASE + f); if (!r.ok || r.headers.get('content-type')?.includes('text/html')) throw new Error(f); return r }
+  private async bytes(f: string) { const r = await get(BASE + f); if (!r.ok || r.headers.get('content-type')?.includes('text/html')) throw new Error(f); return r }
   static decode(b: ArrayBuffer, rate = 44100) { return decode(b, rate) }
   /** the encoder adds a little silence at the start, differently in each browser: every file begins with a click whose place is known */
   static shiftOf(b: AudioBuffer, marker: number) { const k = click(b); return k < 0 ? 0 : k - marker }

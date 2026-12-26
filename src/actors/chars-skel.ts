@@ -1,5 +1,6 @@
 /** Shared 38 bone skeleton (3ds Max Biped reduced), asset loading and CPU poses. Bone X axis runs along the bone. */
 import * as THREE from 'three'
+import { get } from '../core/early'
 import { MeshoptDecoder } from 'three/addons/libs/meshopt_decoder.module.js' // the same one as the vehicles and the monuments: one WebAssembly memory
 const hand = (s: string) => ['Clavicle', 'UpperArm', 'Forearm', 'Hand', 'Finger0', 'Finger01', 'Finger1', 'Finger11', 'Finger2', 'Finger21', 'Finger3', 'Finger31'].map(b => s + b)
 const leg = (s: string) => ['Thigh', 'Calf', 'Foot', 'Toe0'].map(b => s + b)
@@ -24,8 +25,8 @@ export interface CharData { rest: Record<Sex, Rest>; avatars: AvatarMeta[]; clip
 let cache: Promise<CharData> | null = null
 export const ASSETS = 'assets/chars/'
 export const url = (f: string) => new URL(ASSETS + f, new URL(import.meta.env.BASE_URL, location.href)).href
-const json = async (f: string) => (await fetch(url(f))).json()
-export const buf = async (f: string) => new Uint8Array(await (await fetch(url(f))).arrayBuffer())
+const json = async (f: string) => (await get(url(f))).json()
+export const buf = async (f: string) => new Uint8Array(await (await get(url(f))).arrayBuffer())
 export async function gunzip(b: Uint8Array): Promise<Uint8Array> {
   if (b[0] !== 0x1f || b[1] !== 0x8b) return b // the server already did it
   return new Uint8Array(await new Response(new Blob([b as BlobPart]).stream().pipeThrough(new DecompressionStream('gzip'))).arrayBuffer())

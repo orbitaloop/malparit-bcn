@@ -2,6 +2,7 @@
  * All models live in one geometry. gl_DrawID gives the vehicle slot, a data texture gives its pose, colours, lights and wheels. */
 import * as THREE from 'three'
 import type { Ctx, System } from '../core/ctx'
+import { ease } from '../core/ease'
 import { rng, type Rng } from '../core/rng'
 import { baseMaterial, patchVehicle, vehShared } from './matlib'
 import { decode, fetchPack, turnCorners, type PackEntry } from './load'
@@ -147,7 +148,7 @@ export class Fleet implements System {
   private near: number[] = []
   private cull(c: THREE.Camera, shadow: boolean) {
     const t0 = performance.now(); this.pm.multiplyMatrices(c.projectionMatrix, c.matrixWorldInverse); this.fr.setFromProjectionMatrix(this.pm, c.coordinateSystem, (c as any).reversedDepth); const F = this.pl; for (let i = 0; i < 6; i++) { const p = this.fr.planes[i]; F[i * 4] = p.normal.x; F[i * 4 + 1] = p.normal.y; F[i * 4 + 2] = p.normal.z; F[i * 4 + 3] = p.constant }
-    const A = this.L[shadow ? 2 : 0], G = this.L[1], S = this.stats, ex = this.eye.x, ey = this.eye.y, ez = this.eye.z, z = this.zoom * this.lodScale, far = shadow ? this.shadowFar : this.far, far2 = far * far; let n = 0, g = 0, l0 = 0, l1 = 0, l2 = 0, tr = 0, n0 = 0, n1 = 0, n2 = 0
+    const A = this.L[shadow ? 2 : 0], G = this.L[1], S = this.stats, ex = this.eye.x, ey = this.eye.y, ez = this.eye.z, z = this.zoom * this.lodScale * ease(1, .9, .75, .6), far = (shadow ? this.shadowFar : this.far) * ease(1, .9, .7, .5), far2 = far * far; let n = 0, g = 0, l0 = 0, l1 = 0, l2 = 0, tr = 0, n0 = 0, n1 = 0, n2 = 0
     for (let i = 0; i < this.high; i++) {
       const s = this.slots[i]; if (!s.on) continue; const dx = s.x - ex, dz = s.z - ez, my = this.midY[s.type], y = s.y + my, dy = y - ey, d2 = dx * dx + dy * dy + dz * dz; if (d2 > far2) continue; const r = this.rad[s.type], d = Math.sqrt(d2) / (r * z)
       let ok = true; for (let k = 0; k < 24; k += 4) if (F[k] * s.x + F[k + 1] * y + F[k + 2] * s.z + F[k + 3] < -r) { ok = false; break } if (!ok) continue

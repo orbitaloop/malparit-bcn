@@ -1,6 +1,7 @@
 /** The people of the street: who is there, where they walk, what they do. Reactions to the player live in reactions.ts. */
 import * as THREE from 'three'
 import type { Crowd } from '../actors/crowd'
+import { ease } from '../core/ease'
 import { hash32 } from '../core/rng'
 import { pickLang, type Archetype, type Lang } from '../game/insults'
 import { clamp, wrap, type Env } from './env'
@@ -68,7 +69,8 @@ export class People {
   private group(x: number, z: number, arch: string, n: number) { const r = this.E.r, a0 = r() * 6.28; let first: Person | null = null; for (let k = 0; k < n; k++) { const a = a0 + k / n * 6.28 + r.range(-.15, .15), d = n === 2 ? .48 : .68, gx = x + Math.sin(a) * d, gz = z + Math.cos(a) * d; if (!this.W.ok(gx, gz)) continue; const p = this.make(k && r.chance(.3) ? 'local' : arch, gx, gz, wrap(a + Math.PI)); if (!p) break; p.st = STAY; p.act = 1; p.actT = r() * 2; p.kx = gx; p.kz = gz; p.ky = p.yaw; if (first) { p.mate = first; first.mate ??= p } else first = p } return !!first }
   /** tables of the terraces around the player */ tables: { n: number; tx: Float32Array; tz: Float32Array } | null = null
   /** a customer on a terrace chair */
-  seat(x: number, z: number, yaw: number) { if (this.count >= this.max * 1.06) return false; let n = 0; for (const q of this.all) { if (Math.abs(q.x - x) < .45 && Math.abs(q.z - z) < .45) return false; if (q.act === 2) n++ } if (n > this.max * .34) return false; const r = this.E.r, u = r(), c = u < .45 ? 'sit_talk' : u < .65 ? 'sit_phone' : 'sit', p = this.make(pickArchetype(x, z, this.E.game.hour, r, 0), x, z, yaw, { clip: c, prop: c === 'sit_phone' ? 'phoneL' : c === 'sit' && r.chance(.5) ? 'cup' : null }); if (!p) return false; p.act = 2; p.rest = c; p.kx = x; p.kz = z; p.ky = yaw; if (p.prop === 'cup') this.crowd.overlay(p.id, 'drink', { mask: 'right' }); return true }
+  private get cap() { return this.max * ease(1, .85, .6, .4) }
+  seat(x: number, z: number, yaw: number) { if (this.count >= this.cap * 1.06) return false; let n = 0; for (const q of this.all) { if (Math.abs(q.x - x) < .45 && Math.abs(q.z - z) < .45) return false; if (q.act === 2) n++ } if (n > this.max * .34) return false; const r = this.E.r, u = r(), c = u < .45 ? 'sit_talk' : u < .65 ? 'sit_phone' : 'sit', p = this.make(pickArchetype(x, z, this.E.game.hour, r, 0), x, z, yaw, { clip: c, prop: c === 'sit_phone' ? 'phoneL' : c === 'sit' && r.chance(.5) ? 'cup' : null }); if (!p) return false; p.act = 2; p.rest = c; p.kx = x; p.kz = z; p.ky = yaw; if (p.prop === 'cup') this.crowd.overlay(p.id, 'drink', { mask: 'right' }); return true }
   waiter(x: number, z: number) { for (const q of this.all) if (q.act === 3 && Math.hypot(q.x - x, q.z - z) < 15) return false; if (!this.W.ok(x, z)) return false; const r = this.E.r, p = this.make(r.chance(.8) ? 'waiter' : 'chef', x, z, r() * 6.28); if (!p) return false; p.act = 3; p.actT = r() * 4; p.kx = x; p.kz = z; return true }
   private atSpot(s: Spot) {
     const r = this.E.r, h = this.E.game.hour, i = this.spotL.indexOf(s), dx = Math.sin(s.yaw), dz = Math.cos(s.yaw)
@@ -96,7 +98,7 @@ export class People {
   update(dt: number) {
     const E = this.E; this.frame++; if (E.jumped) this.fill = true
     const h = this.head; h.fill(-1); for (let i = 0; i < this.all.length; i++) { const p = this.all[i], k = this.hk(p.x, p.z); this.nxt[i] = h[k]; h[k] = i }
-    this.target = Math.round(clamp(this.max * crowdAt(E.px, E.pz, E.game.hour, E.rush), 8, this.max))
+    this.target = Math.round(clamp(this.cap * crowdAt(E.px, E.pz, E.game.hour, E.rush), 8, this.cap))
     if (this.fill) { this.fill = false; for (let i = this.all.length - 1; i >= 0; i--) { const p = this.all[i]; if (!p.keep && E.dist(p.x, p.z) > 150) this.remove(p) } for (let k = 0; k < 2600 && this.count < this.target; k++) this.place(true) } else if (this.count < this.target) for (let k = 0; k < 3; k++) this.place(false)
     this.close.length = this.kerbs.length = 0; let near = 0
     for (let i = this.all.length - 1; i >= 0; i--) {

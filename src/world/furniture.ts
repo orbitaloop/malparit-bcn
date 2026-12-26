@@ -1,6 +1,7 @@
 /** Street furniture: real positions from street.json, one instanced set per model, traffic lights, lamp halos and the city lamp map. */
 import * as THREE from 'three'
 import type { Ctx } from '../core/ctx'
+import { ease } from '../core/ease'
 import type { CityGround } from './ground'
 import { hash, InstSet, type ViewCull } from './furniture-inst'
 import { FLAY, furnitureDepth, furnitureMaterial, packTint } from './furniture-material'
@@ -63,7 +64,7 @@ export class Furniture {
       for (let b = b0; b <= b1; b++) for (let a = a0; a <= a1; a++) for (let k = c.grid[a + b * SG]; k < c.grid[a + b * SG + 1]; k++) { const o = k * 5, dx = S[o] - x, dz = S[o + 1] - z, q = r + S[o + 2]; if (dx * dx + dz * dz < q * q) cb(S[o], S[o + 1], S[o + 2], KINDS[S[o + 4]], S[o + 3]) } }
   }
   update() {
-    const { cull, ctx } = this, ex = cull.x, ez = cull.z, k = Math.floor(ex / 40) + ',' + Math.floor(ez / 40), Q = ctx.quality === 'low' ? .55 : ctx.quality === 'medium' ? .8 : 1
+    const { cull, ctx } = this, ex = cull.x, ez = cull.z, k = Math.floor(ex / 40) + ',' + Math.floor(ez / 40), Q = (ctx.quality === 'low' ? .55 : ctx.quality === 'medium' ? .8 : 1) * ease(1, .9, .75, .6)
     if (k !== this.nk) {
       this.nk = k; this.near = []; for (const c of this.chunks.values()) if (c.grid && Math.max(Math.abs(c.cx - ex), Math.abs(c.cz - ez)) < 125 + 540) this.near.push(c)
       const prev = new Set(this.active.map(x => x.s)); this.active = []

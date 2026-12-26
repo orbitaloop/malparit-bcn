@@ -2,8 +2,11 @@
 import * as THREE from 'three'
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js'
 import { MeshoptDecoder } from 'three/addons/libs/meshopt_decoder.module.js'
-import type { Ctx, System } from '../core/ctx'
+import { LITE, type Ctx, type System } from '../core/ctx'
+import { ease } from '../core/ease'
 import { release, stripTexture } from './pictures'
+import { bin } from '../core/bin'
+import { get } from '../core/early'
 
 export type L10n = { fr: string; en: string; es: string; ca: string }
 export interface LandmarkDef {
@@ -53,12 +56,13 @@ export class Landmarks implements System {
   private along: number[] = []
   private base: string = import.meta.env.BASE_URL; private url(f: string) { return `${this.base}assets/landmarks/${f}` }
   private loader = new GLTFLoader().setMeshoptDecoder(MeshoptDecoder)
+  private async model(file: string) { return this.loader.parseAsync(await bin(this.url(file)), '') }
 
   static async load(ctx: Ctx, opt: { only?: string[]; eager?: boolean; /** folder that holds assets/, ends with a slash */ base?: string } = {}): Promise<Landmarks> {
     const lm = new Landmarks(ctx); if (opt.base) lm.base = opt.base; const url = (f: string) => lm.url(f)
     const [json, a, n, far] = await Promise.all([
-      fetch(url('landmarks.json')).then(r => r.json()) as Promise<{ metal: number[]; detail: number[]; micro: number; landmarks: LandmarkDef[] }>,
-      stripTexture(url('detail_a.webp'), LAYER_PX, ctx.renderer, { srgb: true, anisotropy: 8 }), stripTexture(url('detail_n.webp'), LAYER_PX, ctx.renderer, { anisotropy: 8 }), lm.loader.loadAsync(url('far.glb'))])
+      get(url('landmarks.json')).then(r => r.json()) as Promise<{ metal: number[]; detail: number[]; micro: number; landmarks: LandmarkDef[] }>,
+      stripTexture(url('detail_a.webp'), LAYER_PX, ctx.renderer, { srgb: true, anisotropy: 8 }), stripTexture(url('detail_n.webp'), LAYER_PX, ctx.renderer, { anisotropy: 8 }), lm.model('far.glb')])
     lm.u.uA.value = a; lm.u.uN.value = n; lm.u.uMetal.value.set(json.metal); lm.u.uDet.value.set(json.detail); lm.u.uMicro.value = json.micro
     const meshes = new Map<string, THREE.Mesh>(); far.scene.updateMatrixWorld(true)
     far.scene.traverse(o => { if ((o as THREE.Mesh).isMesh) meshes.set(o.name, o as THREE.Mesh) })
@@ -219,7 +223,7 @@ export class Landmarks implements System {
     try {
       const twin = this.items.find(o => o.def === it.def && o.state === 2)?.lods[0]
       if (twin) { const m = new THREE.Mesh(twin.geometry, this.material); m.matrixAutoUpdate = false; m.matrix.copy(twin.matrix); m.castShadow = m.receiveShadow = true; m.visible = false; it.group.add(m); m.updateMatrixWorld(true); it.lods[0] = m }
-      else { const f = await this.loader.loadAsync(this.url(it.def.file)); f.scene.updateMatrixWorld(true); f.scene.traverse(o => { if ((o as THREE.Mesh).isMesh) this.settle(it, it.lods[0] = this.adopt(o as THREE.Mesh, it.group, 0)) }); if (it.def.drape) this.drape(it, it.lods[0]); if (it.lods[0]) release(it.lods[0].geometry) }
+      else { const f = await this.model(it.def.file); f.scene.updateMatrixWorld(true); f.scene.traverse(o => { if ((o as THREE.Mesh).isMesh) this.settle(it, it.lods[0] = this.adopt(o as THREE.Mesh, it.group, 0)) }); if (it.def.drape) this.drape(it, it.lods[0]); if (it.lods[0]) release(it.lods[0].geometry) }
       it.state = 2; it.level = -1; this.stats.loaded++
     } catch (e) { console.error('landmark', it.def.id, e) } finally { this.busy-- }
   }
@@ -233,7 +237,7 @@ export class Landmarks implements System {
     let drawn = 0, tris = 0
     for (const it of this.items) {
       const p = it.group.position, dx = c.x - p.x, dz = c.z - p.z, dy = c.y - THREE.MathUtils.clamp(c.y, p.y, p.y + it.def.height)
-      const d = Math.max(0, Math.hypot(dx, dy, dz) - it.def.radius), [a, b] = it.def.lod
+      const d = Math.max(0, Math.hypot(dx, dy, dz) - it.def.radius) * (LITE ? 1.25 : 1) * ease(1, 1.15, 1.5, 2), [a, b] = it.def.lod
       if (it.state === 0 && d < a * 1.8 && this.busy < 2) void this.fetch0(it)
       let want = it.level === 0 ? (d < a * 1.12 ? 0 : d < b ? 1 : 2) : it.level === 1 ? (d < a ? 0 : d < b * 1.1 ? 1 : 2) : d < a ? 0 : d < b ? 1 : 2
       if (this.forceLod >= 0) want = this.forceLod

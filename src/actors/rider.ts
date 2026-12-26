@@ -5,7 +5,8 @@
     rider.toRagdoll(velocity)                  // comic fall
     await rider.getUpAt(pos, yaw); rider.mount(bike) */
 import * as THREE from 'three'
-import type { Ctx } from '../core/ctx'
+import { get } from '../core/early'
+import { castNear, type Ctx } from '../core/ctx'
 import { rng } from '../core/rng'
 import { B, Fk, NB, PARENT, Pose, buf, decodeMesh, loadCharData, url, type CharData, type MeshRef, type Rest, type Sex } from './chars-skel'
 import { V, basisXZ, curlHand, follow, handRot, limb, place } from './chars-ik'
@@ -53,16 +54,17 @@ export class Rider {
   constructor(private ctx: Ctx, readonly avatar: RiderId | string = 'marc', private o: RiderOpts = {}) {
     this.phys = o.physics ?? null; this.r = rng(o.seed ?? 4242); this.root.name = 'rider'; this.ready = this.load()
   }
+  /** resolves when he can fall. The engine is heavy: the title does not wait for it */ physics!: Promise<void>
   private async load() {
-    const id = this.avatar, [d, ref, bin] = await Promise.all([loadCharData(), fetch(url(`hero-${id}.json`)).then(r => r.json()), buf(`hero-${id}.bin`)]), g = await decodeMesh(bin, ref as MeshRef), dir = 'tex/' + (this.ctx.lite ? 'small/' : '')
+    const id = this.avatar, [d, ref, bin] = await Promise.all([loadCharData(), get(url(`hero-${id}.json`)).then(r => r.json()), buf(`hero-${id}.bin`)]), g = await decodeMesh(bin, ref as MeshRef), dir = 'tex/' + (this.ctx.lite ? 'small/' : '')
     const tex = (f: string, s: boolean) => fill(this.ctx.renderer, blank(s, this.ctx.lite ? 4 : 8), url(dir + f))
-    const [map, nor] = await Promise.all([tex(`hero-${id}.webp`, true), tex(`hero-${id}_n.webp`, false), this.phys ? null : PhysicsLite.create().then(p => this.phys = p)])
+    this.physics = this.phys ? Promise.resolve() : PhysicsLite.create().then(p => { this.phys = p }); this.physics.catch(() => { }); const [map, nor] = await Promise.all([tex(`hero-${id}.webp`, true), tex(`hero-${id}_n.webp`, false)])
     this.data = d; this.sex = ref.sex; this.rest = d.rest[this.sex]; this.bind = new Pose().setBind(this.rest).rot
     const geo = (q: typeof g) => { const b = new THREE.BufferGeometry(); b.setAttribute('position', new THREE.BufferAttribute(q.position, 3)); b.setAttribute('normal', new THREE.BufferAttribute(q.normal, 3, true)); b.setAttribute('uv', new THREE.BufferAttribute(q.uv, 2, true)); b.setAttribute('skinIndex', new THREE.BufferAttribute(q.bone, 4)); b.setAttribute('skinWeight', new THREE.BufferAttribute(q.weight, 4, true)); b.setIndex(new THREE.BufferAttribute(q.index, 1)); b.boundingSphere = new THREE.Sphere(V(0, 1, 0), 3); return b }
     const bones = Array.from({ length: NB }, () => new THREE.Bone()), sk = this.skel = new RigSkeleton(bones, bones.map(() => new THREE.Matrix4())); sk.computeBoneTexture()
     const mat = new THREE.MeshStandardMaterial({ map, normalMap: nor, alphaTest: .45, roughness: .6, metalness: 0, side: THREE.DoubleSide, shadowSide: THREE.DoubleSide }); for (const [k, u] of [['top', this.uni.uTop], ['bottom', this.uni.uBot]] as const) if (this.o[k] !== undefined) { const c = new THREE.Color(this.o[k]!), m = d.avatars.find(a => a.id === id)?.mean?.[k]?.[3] ?? .3; u.value.set(c.r / m, c.g / m, c.b / m, .94) }
     patchHero(mat, { ...this.uni }); this.ctx.lit(mat)
-    const add = (b: THREE.BufferGeometry, m: THREE.Material, name: string) => { const s = new THREE.SkinnedMesh(b, m); s.bindMode = 'detached' as any; s.bind(sk, new THREE.Matrix4()); s.boundingSphere = new THREE.Sphere(V(0, 1, 0), 3); s.frustumCulled = false; s.castShadow = s.receiveShadow = true; s.name = name; this.root.add(s); this.meshes.push(s); return s }
+    const add = (b: THREE.BufferGeometry, m: THREE.Material, name: string) => { const s = new THREE.SkinnedMesh(b, m); s.bindMode = 'detached' as any; s.bind(sk, new THREE.Matrix4()); s.boundingSphere = new THREE.Sphere(V(0, 1, 0), 3); s.frustumCulled = false; s.castShadow = s.receiveShadow = true; castNear(s); s.name = name; this.root.add(s); this.meshes.push(s); return s }
     const gear = buildGear(g, this.rest, this.sex, this.o), gm = gear.material; patchHero(gm, { ...this.uni, uTop: { value: new THREE.Vector4(1, 1, 1, 0) }, uBot: { value: new THREE.Vector4(1, 1, 1, 0) } }, true); this.ctx.lit(gm)
     if (this.o.helmet !== false) { gear.tuck(g.position); this.helmet = add(gear.helmet, gm, 'helmet') } if (this.o.backpack !== false) this.pack = add(gear.pack, gm, 'backpack')
     for (const m of this.meshes) forget(m.geometry); const body = geo(g); forget(body); add(body, mat, 'rider-' + id); this.P.sample(d, d.clip.idle ?? 0, this.sex, 0); this.F.run(this.P, this.rest); this.skin(); return this

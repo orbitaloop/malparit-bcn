@@ -1,6 +1,7 @@
 /** The world around the playable box: real relief (Collserola, Montjuic, Turo de la Rovira...), land cover, the real buildings of the
  *  outer city as boxes, and its street lights at night. Data: pipeline/horizon.py. */
 import * as THREE from 'three'
+import { get } from '../core/early'
 import type { Ctx } from '../core/ctx'
 import type { CityGround } from './ground'
 import { decode, inTurn, once, readRows, release } from './pictures'
@@ -14,7 +15,7 @@ export class Horizon {
   /** shared with the sea: normal x, normal y (north), forest, shore (0.5 = coast line, 200 m either side) */ relief!: THREE.DataTexture; readonly frame: THREE.Vector4
   private constructor(readonly meta: Meta) { this.group.name = 'horizon'; this.frame = new THREE.Vector4(meta.x0, -(meta.y0 + meta.n * meta.cell), 1 / (meta.n * meta.cell), 0) }
   static async load(ctx: Ctx, data: string) {
-    const [m, bin, cov] = await Promise.all([fetch(data + 'horizon.json').then(r => r.json()) as Promise<Meta>, fetch(data + 'horizon.bin').then(r => new Response(r.body!.pipeThrough(new DecompressionStream('deflate'))).arrayBuffer()), inTurn(() => decode(data + 'horizon_cover.webp', { premultiplyAlpha: 'default' }))])
+    const [m, bin, cov] = await Promise.all([get(data + 'horizon.json').then(r => r.json()) as Promise<Meta>, get(data + 'horizon.bin').then(r => new Response(r.body!.pipeThrough(new DecompressionStream('deflate'))).arrayBuffer()), inTurn(() => decode(data + 'horizon_cover.webp', { premultiplyAlpha: 'default' }))])
     const h = new Horizon(m), N = m.n * m.n, P = new Uint8Array(N * 4), put = (band: number) => (at: number, p: Uint8ClampedArray) => { for (let i = 0; i < p.length; i += 4) { const k = at + i / 4, c = Math.floor(k / N); if (c + band < 4) P[(k - c * N) * 4 + c + band] = p[i] } }; await Promise.all([readRows(data + 'horizon_relief.webp', put(0)), readRows(data + 'horizon_land.webp', put(3))])
     const t = h.relief = once(new THREE.DataTexture(P, m.n, m.n, THREE.RGBAFormat)); t.minFilter = THREE.LinearMipmapLinearFilter; t.magFilter = THREE.LinearFilter; t.generateMipmaps = true; t.anisotropy = 4; t.needsUpdate = true
     const c = once(new THREE.Texture(cov as any)); c.flipY = false; c.colorSpace = THREE.SRGBColorSpace; c.minFilter = THREE.LinearMipmapLinearFilter; c.generateMipmaps = true; c.anisotropy = 8; c.needsUpdate = true

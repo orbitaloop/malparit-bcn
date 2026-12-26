@@ -1,12 +1,13 @@
 /** Pictures of the people and the vehicles: decoded a few at a time, sent to the graphics card, then forgotten.
     A decoded picture takes 4 bytes per pixel, and an <img> keeps it as long as the texture lives: that is what filled the memory of the phones. */
 import * as THREE from 'three'
+import { get } from '../core/early'
 import { LITE } from '../core/ctx'
 let busy = 0; const line: (() => void)[] = [], MAX = LITE ? 2 : 6
 /** null when the file is missing or broken. The caller must close() it */
 export async function bitmap(url: string): Promise<ImageBitmap | null> {
   if (busy >= MAX) await new Promise<void>(r => line.push(r)); else busy++
-  try { const x = await fetch(url); return x.ok ? await createImageBitmap(await x.blob(), { premultiplyAlpha: 'none', colorSpaceConversion: 'none' }) : null } catch { console.warn('no picture', url); return null } finally { const n = line.shift(); if (n) n(); else busy-- }
+  try { const x = await get(url); return x.ok ? await createImageBitmap(await x.blob(), { premultiplyAlpha: 'none', colorSpaceConversion: 'none' }) : null } catch { console.warn('no picture', url); return null } finally { const n = line.shift(); if (n) n(); else busy-- }
 }
 /** fills `t` (made by blank()) and sends it at once */
 export async function fill(r: THREE.WebGLRenderer, t: THREE.Texture, url: string) {

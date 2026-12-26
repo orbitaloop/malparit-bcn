@@ -4,6 +4,7 @@
   "version": "0.1.0",
   "type": "module",
   "license": "MIT",
+  "author": "Simple AI Studio (https://simpleaistudio.com)",
   "repository": { "type": "git", "url": "git+https://github.com/orbitaloop/malparit-bcn.git" },
   "engines": { "node": ">=22.12" },
   "description": "MALPARIT! Barcelona on two wheels, a browser game on the real city map",

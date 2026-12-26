@@ -1,12 +1,13 @@
 /** Pictures for the graphics card, without a second copy in the memory of the page: Safari counts all of it and closes the page on a phone above about 1 GB. */
 import * as THREE from 'three'
 import { LITE } from '../core/ctx'
+import { get } from '../core/early'
 
 /** Gives the memory of an array back at once (Safari 17.4 and later) instead of the day the garbage collector passes. Nobody may use the array, or another view of its buffer, afterwards */
 export function free(a: ArrayBufferView | ArrayBuffer | null | undefined) { const b = a && (ArrayBuffer.isView(a) ? a.buffer : a); if (b instanceof ArrayBuffer && !(b as { detached?: boolean }).detached) (b as { transfer?: (n: number) => ArrayBuffer }).transfer?.(0) }
 
 /** the raw pixels, no colour or alpha conversion. Close the bitmap once it is used */
-export async function decode(url: string, o: ImageBitmapOptions = {}): Promise<ImageBitmap> { const r = await fetch(url); if (!r.ok) throw new Error(url + ' ' + r.status); return createImageBitmap(await r.blob(), { colorSpaceConversion: 'none', premultiplyAlpha: 'none', ...o }) }
+export async function decode(url: string, o: ImageBitmapOptions = {}): Promise<ImageBitmap> { const r = await get(url); if (!r.ok) throw new Error(url + ' ' + r.status); return createImageBitmap(await r.blob(), { colorSpaceConversion: 'none', premultiplyAlpha: 'none', ...o }) }
 let last: Promise<unknown> = Promise.resolve()
 /** Phones decode one big picture after the other (a strip of 31 layers is 32 MB once open). Never call it inside another turn. */
 export function inTurn<T>(job: () => Promise<T>): Promise<T> { if (!LITE) return job(); const p = last.then(job); last = p.catch(() => { }); return p }
@@ -19,10 +20,12 @@ export function layerTexture(r: THREE.WebGLRenderer, px: number, n: number, o: {
   const bind = () => { const s = r.state as any; s.bindTexture(gl.TEXTURE_2D_ARRAY, id); for (const [k, v] of [[gl.UNPACK_FLIP_Y_WEBGL, false], [gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, false], [gl.UNPACK_COLORSPACE_CONVERSION_WEBGL, gl.NONE], [gl.UNPACK_ALIGNMENT, 4]]) s.pixelStorei(k, v) }
   return { texture: t, put(i: number, src: ImageBitmap | Uint8Array) { bind(); if (src instanceof Uint8Array) gl.texSubImage3D(gl.TEXTURE_2D_ARRAY, 0, 0, 0, i, px, px, 1, gl.RGBA, gl.UNSIGNED_BYTE, src); else gl.texSubImage3D(gl.TEXTURE_2D_ARRAY, 0, 0, 0, i, px, px, 1, gl.RGBA, gl.UNSIGNED_BYTE, src) }, done() { bind(); gl.generateMipmap(gl.TEXTURE_2D_ARRAY); return t } }
 }
+/** a phone reads the half size copy (pipeline/small_textures.py) */
+export const small = (url: string) => LITE ? url.replace(/\.webp$/, '-small.webp') : url
 /** vertical strip of square layers -> mipmapped array texture, half size on a phone */
 export const stripTexture = (url: string, size: number, r: THREE.WebGLRenderer, o: { srgb?: boolean; anisotropy?: number } = {}) => inTurn(async () => {
-  const b = await decode(url), n = b.height / size, px = LITE ? size / 2 : size, T = layerTexture(r, px, n, o), raw: ImageBitmapOptions = { colorSpaceConversion: 'none', premultiplyAlpha: 'none', ...(LITE ? { resizeWidth: px, resizeHeight: px, resizeQuality: 'high' } : {}) }
-  for (let i = 0; i < n; i++) { const c = await createImageBitmap(b, 0, i * size, size, size, raw); T.put(i, c); c.close() }
+  const px = LITE ? size / 2 : size, b = await decode(small(url)), n = b.height / px, T = layerTexture(r, px, n, o), raw: ImageBitmapOptions = { colorSpaceConversion: 'none', premultiplyAlpha: 'none' }
+  for (let i = 0; i < n; i++) { const c = await createImageBitmap(b, 0, i * px, px, px, raw); T.put(i, c); c.close() }
   b.close(); return T.done()
 })
 /** Reads the pixels of a picture a few rows at a time: cb(number of the first pixel, rgba). Resolves with the size */

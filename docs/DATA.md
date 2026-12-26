@@ -4,6 +4,8 @@ All files are in `public/data/`, produced by `pipeline/` from official open data
 
 Never edit these files by hand: change the pipeline.
 
+The online version reads packed copies made by `tools/pack.mjs` (gzip, `.binz` and `.glbz`): `ground` and `buildings` are cut in two, near the first places and `-far` for the rest, the surfaces are stored as runs, and the footpaths of `graph.json` move to `walk.json`. Each ground piece is checked to come back identical.
+
 | File | Reader | Content |
 |---|---|---|
 | `ground.bin/json`, `terrain.bin` | `src/world/ground.ts` (`CityGround`) | street surfaces, curbs, exact heights, 0.5 m surface raster |

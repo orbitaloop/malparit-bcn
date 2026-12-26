@@ -3,8 +3,10 @@ import * as THREE from 'three'
 import { FullScreenQuad } from 'three/addons/postprocessing/Pass.js'
 import { LITE, type Ctx, type Quality } from '../core/ctx'
 import { smooth } from '../core/ctx'
+import { ease } from '../core/ease'
 import type { CityGround } from './ground'
-import { decode, free, inTurn, layerTexture } from './pictures'
+import { decode, free, inTurn, layerTexture, small } from './pictures'
+import { bin as readBin } from '../core/bin'
 import { buildModels, type TreeModel } from './trees-build'
 import { hash, InstSet, type Layout, type ViewCull } from './furniture-inst'
 
@@ -47,33 +49,36 @@ iblIrradiance += getIBLIrradiance( geometryNormal );
 #endif`
 const patchLight = (f: string) => f.replace('#include <lights_physical_pars_fragment>', '#include <lights_physical_pars_fragment>\n' + LEAF_LIGHT).replace('#include <normal_fragment_begin>', NORMALS).replace('#include <normal_fragment_maps>', '').replace('#include <lights_fragment_maps>', MAPS).replace('#include <aomap_fragment>', AO)
 
+/** s, n: its trees in `data`; f: where they stand in the buffer of the far trees, -1 when they are too far */
+interface TreeChunk { i: number; j: number; s: number; n: number; done: boolean; f: number }
+/** Phone: the far mesh holds only the trees of the chunks around, the nearest first, instead of the 80 000 of the city, drawn twice per picture. Refreshed every PACK metres */
+const PACK = 90, CAST = 150
 export class Trees {
   readonly group = new THREE.Group(); readonly count: number; models: TreeModel[]; ready = false
-  /** 12 floats per tree, sorted by chunk */ data!: Float32Array; readonly species: Uint8Array; readonly chunks = new Map<string, { i: number; j: number; s: number; n: number; done: boolean }>()
-  private sets: { lod0: InstSet; lod1: InstSet }[] = []; private u: Record<string, { value: any }>; private lod: [number, number, number]; private far!: THREE.Mesh; private farBuf!: THREE.InstancedInterleavedBuffer; private near: { i: number; j: number; s: number; n: number; done: boolean }[] = []; private nk = ''; private shrink = 1; private first = true
+  /** 12 floats per tree, sorted by chunk */ data!: Float32Array; readonly species: Uint8Array; readonly chunks = new Map<string, TreeChunk>()
+  private sets: { lod0: InstSet; lod1: InstSet }[] = []; private u: Record<string, { value: any }>; private lod: [number, number, number]; private far!: THREE.Mesh; private farBuf!: THREE.InstancedInterleavedBuffer; private near: TreeChunk[] = []; private farData!: Float32Array; private farN = 0; private farCast = 0; private fx = 1e9; private fz = 1e9; private nk = ''; private shrink = 1; private first = true
   stats = { l0: 0, l1: 0, tris: 0 }
   constructor(private ctx: Ctx, private ground: CityGround, private cull: ViewCull, bin: ArrayBuffer, albedo: THREE.DataArrayTexture, normal: THREE.DataArrayTexture) {
     const dv = new DataView(bin), N = this.count = Math.floor(bin.byteLength / 6); this.models = buildModels(); this.species = new Uint8Array(N); const D = this.data = new Float32Array(N * ST)
     for (let k = 0; k < N; k++) {
       const x = dv.getInt16(k * 6, true) / 10, z = dv.getInt16(k * 6 + 2, true) / 10, sp = this.species[k] = dv.getUint8(k * 6 + 4), sz = dv.getUint8(k * 6 + 5), h0 = hash(k), h1 = hash(k + 7e5), v = VARIANTS[sp][Math.floor(h1 * VARIANTS[sp].length)], M = this.models[v], H = HEIGHT[sp][Math.max(0, Math.min(3, sz - 1))] * (.88 + .24 * h0), s = H / M.H, o = k * ST
       D[o] = x; D[o + 1] = ground.terrain(x, z) + .1; D[o + 2] = z; D[o + 3] = hash(k + 3e5) * 6.2832; D[o + 4] = Math.pow(s, .82) * (.94 + .14 * hash(k + 5e5)); D[o + 5] = s; D[o + 6] = h0; D[o + 7] = v; D[o + 10] = H; D[o + 11] = 2
-      const i = Math.floor(x / 250), j = Math.floor(-z / 250), key = i + ',' + j; let c = this.chunks.get(key); if (!c) this.chunks.set(key, c = { i, j, s: k, n: 0, done: false }); c.n = k - c.s + 1
+      const i = Math.floor(x / 250), j = Math.floor(-z / 250), key = i + ',' + j; let c = this.chunks.get(key); if (!c) this.chunks.set(key, c = { i, j, s: k, n: 0, done: false, f: k }); c.n = k - c.s + 1
     }
     this.lod = DIST[ctx.quality]; this.u = { uTA: { value: albedo }, uTN: { value: normal }, uTW: { value: 0 }, uEye: { value: new THREE.Vector3() }, uWind: { value: new THREE.Vector2(.8, .6) }, uIA: { value: null }, uIN: { value: null }, uDim: { value: this.models.map(m => new THREE.Vector2(m.R * 1.06, m.H)) } }
     this.bake(ctx.renderer)
     const mats = [this.cardMaterial(0), this.cardMaterial(1)], dep = this.cardDepth()
-    this.models.forEach(m => this.sets.push({ lod0: new InstSet(this.group, m.lod[0], mats[0], cull, { layout: LAY, cap: 32, cast: [0], depth: dep }), lod1: new InstSet(this.group, m.lod[1], mats[1], cull, { layout: LAY, cap: 128, cast: [1, 2], depth: dep }) }))
+    this.models.forEach(m => this.sets.push({ lod0: new InstSet(this.group, m.lod[0], mats[0], cull, { layout: LAY, cap: 32, cast: LITE ? [] : [0], depth: dep }), lod1: new InstSet(this.group, m.lod[1], mats[1], cull, { layout: LAY, cap: 128, cast: LITE ? [0] : [1, 2], depth: dep }) }))
     this.farMesh(); this.ready = true
   }
   static async load(ctx: Ctx, ground: CityGround, cull: ViewCull, data: string, assets: string) {
-    const bin = await fetch(data + 'trees.bin').then(r => r.arrayBuffer()), base = assets + 'nature/', S = 512, g = new OffscreenCanvas(S, S).getContext('2d', { willReadFrequently: true })!, read = (b: ImageBitmap, l: number) => { g.clearRect(0, 0, S, S); g.drawImage(b, 0, -l * S); return g.getImageData(0, 0, S, S).data }
+    const bin = await readBin(data + 'trees.bin'), base = assets + 'nature/', S = CARD, g = new OffscreenCanvas(S, S).getContext('2d', { willReadFrequently: true })!, read = (b: ImageBitmap, l: number) => { g.clearRect(0, 0, S, S); g.drawImage(b, 0, -l * S); return g.getImageData(0, 0, S, S).data }
     /** one layer after the other: colour + alpha of a second picture. Image rows go downwards, card v goes upwards */
     const strip = (rgb: string, alpha: string | null, srgb: boolean) => inTurn(async () => {
-      const b = await decode(base + rgb), al = alpha ? await decode(base + alpha) : null, L = b.height / S, T = layerTexture(ctx.renderer, CARD, L, { srgb, anisotropy: 4 }), o = new Uint8Array(CARD * CARD * 4), k = S / CARD, w = S * 4
+      const b = await decode(small(base + rgb)), al = alpha ? await decode(small(base + alpha)) : null, L = b.height / S, T = layerTexture(ctx.renderer, S, L, { srgb, anisotropy: 4 }), o = new Uint8Array(S * S * 4), w = S * 4
       for (let l = 0; l < L; l++) {
         const c = read(b, l), a = al && read(al, l)
-        for (let y = 0; y < CARD; y++) for (let x = 0; x < CARD; x++) { const q = (y * CARD + x) * 4, p = (S - 1 - y * k) * w + x * k * 4; if (k === 1) { o[q] = c[p]; o[q + 1] = c[p + 1]; o[q + 2] = c[p + 2]; o[q + 3] = a ? a[p] : 255; continue }
-          for (let j = 0; j < 3; j++) { const e = c[p + j], f = c[p + 4 + j], u = c[p - w + j], v = c[p - w + 4 + j]; o[q + j] = srgb ? Math.sqrt((e * e + f * f + u * u + v * v) / 4) + .5 : (e + f + u + v) / 4 + .5 } o[q + 3] = a ? (a[p] + a[p + 4] + a[p - w] + a[p - w + 4]) / 4 + .5 : 255 }
+        for (let y = 0; y < S; y++) for (let x = 0; x < S; x++) { const q = (y * S + x) * 4, p = (S - 1 - y) * w + x * 4; o[q] = c[p]; o[q + 1] = c[p + 1]; o[q + 2] = c[p + 2]; o[q + 3] = a ? a[p] : 255 }
         T.put(l, o); free(c); free(a)
       }
       b.close(); al?.close(); free(o); return T.done()
@@ -123,7 +128,7 @@ export class Trees {
   }
   private farMesh() {
     const g = new THREE.InstancedBufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute([-1, -1, 0, 1, -1, 0, 1, 1, 0, -1, 1, 0], 3)); g.setAttribute('normal', new THREE.Float32BufferAttribute([0, 1, 0, 0, 1, 0, 0, 1, 0, 0, 1, 0], 3)); g.setIndex([0, 1, 2, 0, 2, 3])
-    this.farBuf = new THREE.InstancedInterleavedBuffer(this.data, ST, 1); this.farBuf.onUploadCallback = () => this.farBuf.clearUpdateRanges(); let o = 0; for (const [n, s] of LAY) { g.setAttribute(n, new THREE.InterleavedBufferAttribute(this.farBuf, s, o)); o += s } g.instanceCount = this.count; g.boundingSphere = new THREE.Sphere(new THREE.Vector3(), 1e9)
+    this.farData = LITE ? new Float32Array(this.data.length) : this.data; this.farN = this.farCast = LITE ? 0 : this.count; this.farBuf = new THREE.InstancedInterleavedBuffer(this.farData, ST, 1); this.farBuf.onUploadCallback = () => this.farBuf.clearUpdateRanges(); let o = 0; for (const [n, s] of LAY) { g.setAttribute(n, new THREE.InterleavedBufferAttribute(this.farBuf, s, o)); o += s } g.instanceCount = this.farN; g.boundingSphere = new THREE.Sphere(new THREE.Vector3(), 1e9)
     const V = /* glsl */`attribute vec4 iA, iB, iC; uniform vec2 uDim[${NV}]; uniform vec3 uEye; varying vec4 vF; flat varying vec4 vI;
       vec3 imp(vec3 V, vec2 q){ int v = int(iB.w+.5); float R = uDim[v].x, H = uDim[v].y, el = asin(clamp(V.y,-1.,1.)); float e = el<.218?0.:el<.654?1.:el<1.13?2.:3.; float ea = e<.5?0.:e<1.5?.43633:e<2.5?.87266:1.39626; float az = atan(V.x,V.z); float a = (az-iA.w)*${(AZ / 6.2831853).toFixed(6)}+${AZ * 4}.; vI = vec4(floor(a), fract(a), e, iB.w);
         vec3 D = vec3(sin(az)*cos(ea),sin(ea),cos(az)*cos(ea)), X = vec3(cos(az),0.,-sin(az)), Y = cross(D,X); float hh = H*.52*cos(ea)*iB.y+R*sin(ea)*iB.x; vF.xy = q*.5+.5; return iA.xyz+vec3(iC.x*.7,H*.5*iB.y,iC.y*.7)+X*q.x*R*iB.x+Y*q.y*hh; }`
@@ -147,9 +152,19 @@ export class Trees {
     const g2 = new THREE.InstancedBufferGeometry(); for (const k in g.attributes) g2.setAttribute(k, g.attributes[k]); g2.index = g.index; g2.instanceCount = 0; g2.boundingSphere = g.boundingSphere
     const sm = new THREE.Mesh(g2, m) as any; sm.castShadow = true; sm.boundingSphere = new THREE.Sphere(new THREE.Vector3(), .1); this.farShadow = sm
     sm.customDepthMaterial = new THREE.ShaderMaterial({ side: THREE.DoubleSide, uniforms: u, vertexShader: `${V} void main(){ vF = vec4(0.); if(distance(uEye.xz,iA.xz)>520.){ gl_Position = vec4(2.,2.,2.,1.); return; } vec3 Lz = vec3(viewMatrix[0][2],viewMatrix[1][2],viewMatrix[2][2]); gl_Position = projectionMatrix*viewMatrix*vec4(imp(Lz,position.xy),1.); }`, fragmentShader: `${F} void main(){ float a = mix(texture(uIA,vec3(fr(vI.x),vI.w)).a,texture(uIA,vec3(fr(vI.x+1.),vI.w)).a,step(.5,vI.y)); if(a<.4) discard; gl_FragColor = vec4(1.); }` })
-    sm.onBeforeRender = () => { g2.instanceCount = 0 }; sm.onBeforeShadow = (_a: any, _b: any, _c: any, sc: any) => { const C = this.cull.casc; g2.instanceCount = C.length > 1 && C[C.length - 1].cam === sc ? this.count : 0 }; this.group.add(sm)
+    sm.onBeforeRender = () => { g2.instanceCount = 0 }; sm.onBeforeShadow = (_a: any, _b: any, _c: any, sc: any) => { const C = this.cull.casc; g2.instanceCount = C.length > 1 && C[C.length - 1].cam === sc ? this.farCast : 0 }; this.group.add(sm)
   }
   private farShadow: any
+  /** these trees changed: the far mesh gets them too */
+  private touch(c: TreeChunk, k: number, n: number) {
+    if (c.f < 0) return; const o = (c.f + k - c.s) * ST; if (this.farData !== this.data) this.farData.set(this.data.subarray(k * ST, (k + n) * ST), o); this.farBuf.addUpdateRange(o, n * ST); this.farBuf.needsUpdate = true
+  }
+  private pack(x: number, z: number, far: number) {
+    if (Math.hypot(x - this.fx, z - this.fz) < PACK) return; this.fx = x; this.fz = z; const L: [number, TreeChunk][] = []; let n = 0, m = 0
+    for (const c of this.chunks.values()) { const d = Math.hypot(Math.max(0, Math.abs((c.i + .5) * 250 - x) - 125), Math.max(0, Math.abs(-(c.j + .5) * 250 - z) - 125)); if (d < far + PACK) L.push([d, c]); else c.f = -1 }
+    for (const [d, c] of L.sort((a, b) => a[0] - b[0])) { c.f = n; this.farData.set(this.data.subarray(c.s * ST, (c.s + c.n) * ST), n * ST); n += c.n; if (d < CAST + PACK) m = n }
+    this.farN = n; this.farCast = m; (this.far.geometry as THREE.InstancedBufferGeometry).instanceCount = n; this.farBuf.clearUpdateRanges(); this.farBuf.addUpdateRange(0, n * ST); this.farBuf.needsUpdate = true
+  }
   /** lean away from the facades, called once per chunk before it gets near. Returns the yaw of the curb and pit flags through cb */
   prepare(key: string, code: (x: number, z: number) => number, pit?: (x: number, y: number, z: number, yaw: number, seed: number) => void) {
     const c = this.chunks.get(key); if (!c || c.done) return; c.done = true; const D = this.data
@@ -159,18 +174,18 @@ export class Trees {
       if (bd < R + .4) { const need = R + .4 - bd, sh = Math.min(2.1, need * .62); D[o + 8] = -Math.sin(ba) * sh; D[o + 9] = -Math.cos(ba) * sh; const nr = Math.max(.55, Math.min(1, (bd + sh - .1) / R)); D[o + 4] *= nr }
       if (pit && (here === 2 || here === 5) && this.species[k] !== 5) pit(x, D[o + 1], z, rd < 90 ? ra : bd < 90 ? ba : 0, D[o + 6])
     }
-    this.farBuf.addUpdateRange(c.s * ST, c.n * ST); this.farBuf.needsUpdate = true
+    this.touch(c, c.s, c.n)
   }
   chunkReady(key: string) { const c = this.chunks.get(key); return !c || c.done }
   update() {
-    const { ctx, cull, u } = this, ex = cull.x, ez = cull.z, [q0, q1, q2] = this.lod = DIST[ctx.quality], d0 = q0 * this.shrink, d1 = q1 * this.shrink, nC = cull.casc.length, D = this.data
-    u.uTW.value = ctx.t; u.uEye.value.set(cull.x, cull.y, cull.z); u.uFarT.value = q2
-    const nk = Math.floor(ex / 40) + ',' + Math.floor(ez / 40); if (nk !== this.nk) { this.nk = nk; const old = new Set(this.near); this.near = []; for (const c of this.chunks.values()) if (Math.max(Math.abs((c.i + .5) * 250 - ex), Math.abs(-(c.j + .5) * 250 - ez)) < 125 + 260) { this.near.push(c); old.delete(c) } for (const c of old) { for (let k = c.s; k < c.s + c.n; k++) D[k * ST + 11] = 2; this.farBuf.addUpdateRange(c.s * ST, c.n * ST); this.farBuf.needsUpdate = true } }
+    const { ctx, cull, u } = this, ex = cull.x, ez = cull.z, [q0, q1, q2] = this.lod = DIST[ctx.quality], e = this.shrink * ease(1, .9, .7, .5), d0 = q0 * e, d1 = q1 * e, nC = cull.casc.length, D = this.data
+    u.uTW.value = ctx.t; u.uEye.value.set(cull.x, cull.y, cull.z); u.uFarT.value = q2 * ease(1, 1, .8, .6); if (LITE) this.pack(ex, ez, q2)
+    const nk = Math.floor(ex / 40) + ',' + Math.floor(ez / 40); if (nk !== this.nk) { this.nk = nk; const old = new Set(this.near); this.near = []; for (const c of this.chunks.values()) if (Math.max(Math.abs((c.i + .5) * 250 - ex), Math.abs(-(c.j + .5) * 250 - ez)) < 125 + 260) { this.near.push(c); old.delete(c) } for (const c of old) { for (let k = c.s; k < c.s + c.n; k++) D[k * ST + 11] = 2; this.touch(c, c.s, c.n) } }
     for (const s of this.sets) { s.lod0.begin(); s.lod1.begin() } let n0 = 0, n1 = 0; const m1 = nC > 2 ? nC - 2 : 0, st = this.first ? 9 : Math.min(.2, ctx.dt * 3.2); this.first = false          // cascades 1..m1 use the light cards
     for (const c of this.near) for (let k = c.s, e = c.s + c.n; k < e; k++) {
-      const o = k * ST, x = D[o], z = D[o + 2], dx = x - ex, dz = z - ez, d = Math.sqrt(dx * dx + dz * dz); let w = D[o + 11]; const tg = d < d0 * (w < .5 ? 1.06 : .97) ? 0 : d < d1 * (w < 1.5 ? 1.05 : .97) ? 1 : 2; if (w !== tg) { const p = w; w = D[o + 11] = d > d1 * 1.3 ? 2 : tg > w ? Math.min(tg, w + st) : Math.max(tg, w - st); if (p > 1 || w > 1) { this.farBuf.addUpdateRange(o, ST); this.farBuf.needsUpdate = true } } if (d > 260) continue; const y = D[o + 1], H = D[o + 10], r = H * .56, cy = y + H * .55, S = this.sets[D[o + 7]]
+      const o = k * ST, x = D[o], z = D[o + 2], dx = x - ex, dz = z - ez, d = Math.sqrt(dx * dx + dz * dz); let w = D[o + 11]; const tg = d < d0 * (w < .5 ? 1.06 : .97) ? 0 : d < d1 * (w < 1.5 ? 1.05 : .97) ? 1 : 2; if (w !== tg) { const p = w; w = D[o + 11] = d > d1 * 1.3 ? 2 : tg > w ? Math.min(tg, w + st) : Math.max(tg, w - st); if (p > 1 || w > 1) this.touch(c, k, 1) } if (d > 260) continue; const y = D[o + 1], H = D[o + 10], r = H * .56, cy = y + H * .55, S = this.sets[D[o + 7]]
       if (w < 2 && cull.view(x, cy, z, r)) { if (w < 1) { S.lod0.main.push(D, o); n0++ } if (w > 0) { S.lod1.main.push(D, o); n1++ } }
-      if (nC) { if (cull.shadow(0, x, cy, z, r)) S.lod0.sh[0]!.push(D, o); for (let q = 1; q <= m1; q++) if (cull.shadow(q, x, cy, z, r)) S.lod1.sh[q]!.push(D, o) }
+      if (nC) { if (cull.shadow(0, x, cy, z, r)) (S.lod0.sh[0] ?? S.lod1.sh[0])!.push(D, o); /* a phone: the light cards */ for (let q = 1; q <= m1; q++) if (cull.shadow(q, x, cy, z, r)) S.lod1.sh[q]!.push(D, o) }
     }
     let tr = 0; for (const s of this.sets) { s.lod0.end(); s.lod1.end(); tr += s.lod0.main.n * s.lod0.tris + s.lod1.main.n * s.lod1.tris } this.stats.l0 = n0; this.stats.l1 = n1; this.stats.tris = tr
     if (nC) { const q = cull.casc[nC - 1], t = q.light.target.position, p = q.light.position; this.farShadow.boundingSphere.center.set(p.x + (t.x - p.x) * 3, p.y + (t.y - p.y) * 3, p.z + (t.z - p.z) * 3) }

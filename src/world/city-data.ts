@@ -1,5 +1,6 @@
 /** Reader of public/data/buildings.bin (see docs/DATA.md). */
-import { bin } from '../core/bin'
+import { bin, PACKED } from '../core/bin'
+import { get } from '../core/early'
 export const STREET = 0, COURT = 1, PARTY = 2
 export interface BuildingChunk {
   i: number; j: number; ox: number; oz: number          // chunk centre in game coordinates
@@ -14,9 +15,13 @@ export interface BuildingChunk {
   wallType: Uint8Array
 }
 export class CityData {
-  constructor(private buf: ArrayBuffer, readonly CH: number, readonly index: number[][]) {}
-  static async load(base = './data/') { const [m, b] = await Promise.all([fetch(base + 'buildings.json').then(r => r.json()), bin(base + 'buildings.bin')]); return new CityData(b, m.chunk, m.index) }
-  parse(k: number): BuildingChunk { const [i, j, off] = this.index[k]; return parseChunk(this.buf, off, i, j, this.CH) }
+  /** index: chunk i, j, place and length in its file; the published city has two files (tools/pack.mjs), the fifth number says which */
+  private files: (ArrayBuffer | undefined)[]; /** changes when more of the city has arrived */ version = 0; /** loads the buildings far from the first places */ rest?: () => Promise<void>
+  constructor(buf: ArrayBuffer, readonly CH: number, readonly index: number[][]) { this.files = [buf] }
+  /** has this chunk arrived? */ has(k: number) { return !!this.files[this.index[k][4] ?? 0] }
+  /** a copy of its bytes, for a worker */ raw(k: number) { const [, , off, len, f] = this.index[k]; return this.files[f ?? 0]!.slice(off, off + len) }
+  static async load(base = './data/') { const [m, b] = await Promise.all([get(base + 'buildings.json').then(r => r.json()), bin(base + 'buildings.bin')]); const d = new CityData(b, m.chunk, m.index); if (PACKED) d.rest = async () => { d.files[1] = await bin(base + 'buildings-far.bin'); d.version++ }; return d }
+  parse(k: number): BuildingChunk { const [i, j, off, , f] = this.index[k]; return parseChunk(this.files[f ?? 0]!, off, i, j, this.CH) }
 }
 export function parseChunk(buf: ArrayBuffer, off: number, i: number, j: number, CH: number): BuildingChunk {
   const [n, nr, nv, nw] = new Uint32Array(buf, off, 4); let p = off + 16; const P = new Int16Array(buf, p, n * 8), PU = new Uint16Array(buf, p, n * 8); p += n * 16

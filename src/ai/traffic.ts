@@ -1,6 +1,7 @@
 /** Traffic: cars, taxis, buses, vans, motorbikes, bikes and scooters that follow the real streets. Intelligent Driver Model for the distances, lights, junction
  *  priorities, zebra crossings, lane changes, motorbikes that filter to the front, double-parked vans. Drivers see the player, brake, honk and shout. */
 import type { Fleet, VehiclePose, VehicleType } from '../vehicles/fleet'
+import { ease } from '../core/ease'
 import type { Body } from '../game/bodies'
 import { pickInsult, pickLine } from '../game/insults'
 import { loadCharData, type CharData } from '../actors/chars-skel'
@@ -119,7 +120,7 @@ export class Traffic {
   }
   // ---- frame
   update(dt: number) {
-    const E = this.E, V = this.vehicles; this.frame++; if (E.jumped) this.fill = true; this.target = Math.round(this.max * clamp(.28 + .72 * E.rush, .3, 1)); if (!this.enabled) this.target = 0
+    const E = this.E, V = this.vehicles; this.frame++; if (E.jumped) this.fill = true; this.target = Math.round(this.max * ease(1, .85, .65, .45) * clamp(.28 + .72 * E.rush, .3, 1)); if (!this.enabled) this.target = 0
     if (this.fill && this.data) { this.fill = false; for (let i = V.length - 1; i >= 0; i--) if (E.dist(V[i].x, V[i].z) > 200) this.remove(V[i]); for (let k = 0; k < 2600 && V.length < this.target; k++) this.spawn(true); for (let k = 0; k < 40; k++) this.settle(1 / 10, k % 3 === 0) } else if (V.length < this.target && this.data) for (let k = 0; k < 6; k++) if (this.spawn(false)) break
     if (this.frame % 6 === 0) { this.walkers.length = 0; const g = E.game.ground; for (const p of this.P.all) if (p.on && p.st !== RIDE && p.dist < 130) { const k = g.code(p.x, p.z) & 15; if (k === 1 || k === 3 || k === 4 || p.st === DOLL) this.walkers.push(p) } }
     let mv = 0, near = 0; for (let i = V.length - 1; i >= 0; i--) {

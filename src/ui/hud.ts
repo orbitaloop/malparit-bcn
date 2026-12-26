@@ -44,7 +44,7 @@ export class Hud {
     ev.on('copSight', e => { cls(E.wanted, 'lost', e.lost); if (this.wanted) text(E.wTxt, t(e.lost ? 'w_lost' : 'w' + this.wanted)); if (e.lost) this.hint('lost', () => t('hint_lost', this.touch ? ICON.bicing : `<kbd>${VEHICLE_KEY}</kbd>`)) }); ev.on('copTrick', () => { text(E.wTxt, t('w_trick')); kick(E.wanted, 'pop') })
     ev.on('fined', e => { kick(E.money, 'shake'); this.ticket(e.amount, e.reason) }); ev.on('insultNew', e => { this.stamps.push(e.insultId) }); this.setWanted0()
     // the radio says what it plays, a few seconds, like a car radio, and subtitles what it says
-    ;(game as any).radio?.onChange?.((n: { kind: string; name: string; title: string; sub?: Record<string, string>; dur?: number }) => { const talk = n.kind === 'talk' && !!n.title; if (n.kind !== 'song' && !talk) return; text(E.rName, n.name); text(E.rTitle, talk ? n.sub?.[getLang()] || n.title : '♪ ' + n.title); this.radioT = talk ? (n.dur ?? 5) + 1 : 6 })
+    ;void game.alive.then(() => (game as any).radio?.onChange?.((n: { kind: string; name: string; title: string; sub?: Record<string, string>; dur?: number }) => { const talk = n.kind === 'talk' && !!n.title; if (n.kind !== 'song' && !talk) return; text(E.rName, n.name); text(E.rTitle, talk ? n.sub?.[getLang()] || n.title : '♪ ' + n.title); this.radioT = talk ? (n.dur ?? 5) + 1 : 6 }))
     ev.on('vehicle', () => { this.en = -1 }); mis.onEnd = r => this.showResult(r); mis.onPlace = (p, n, N) => this.showPlace(p, n, N)
   }
   private setWanted0() { this.wake.wanted = 0 }

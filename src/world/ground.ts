@@ -2,20 +2,21 @@
 import * as THREE from 'three'
 import type { Ctx, Ground, GroundKind } from '../core/ctx'
 import { makeGroundTextures, TILE, TILE_Y } from './ground-textures'
-import { binStream, PACKED } from '../core/bin'
+import { bin, PACKED } from '../core/bin'
+import { get } from '../core/early'
 import { free, release, send } from './pictures'
-import { order } from './ground-order.mjs'
+import { openRuns, order, toRuns } from './ground-order.mjs'
 export const CURB = 0.13
 const KINDS: GroundKind[] = ['building', 'road', 'sidewalk', 'cycle', 'tram', 'plaza', 'park', 'sand', 'water', 'building', 'cycle']
 const LOW = new Set([0, 9, 12, 14])         // materials at road level; + 16 = same material but raised (cycle lane on a sidewalk)
 interface Terr { x0: number; y0: number; cell: number; nx: number; ny: number; scale: number; zero: number }
-const PX = 500      // pixels of the surface raster per side of a chunk, 0.5 m each
+const NONE = new ArrayBuffer(0), PX = 500      // pixels of the surface raster per side of a chunk, 0.5 m each
 /** One chunk. Its surface raster is kept as runs (row starts, then x << 5 | code for every change along a row): 10 MB for the whole city, 126 MB as pixels. */
 export class GroundChunk {
-  mesh?: THREE.Mesh; runs?: Uint16Array
+  mesh?: THREE.Mesh; runs?: Uint16Array; /** still in the order of the published file (ground-order.mjs) */ shut = false
   constructor(readonly i: number, readonly j: number, /** its part of ground.bin, the raster is dropped once it is read */ public buf: ArrayBuffer) { }
   code(px: number, py: number) { const R = this.runs!; let a = R[py], b = R[py + 1] - 1; while (a < b) { const m = (a + b + 1) >> 1; if (R[m] >> 5 <= px) a = m; else b = m - 1 } return R[a] & 31 }
-  pack(k: Uint8Array) { const n = new Uint16Array(PX * PX + PX + 1); let o = PX + 1; for (let y = 0, p = 0; y < PX; y++) { n[y] = o; for (let x = 0, c = -1; x < PX; x++, p++) if (k[p] !== c) n[o++] = x << 5 | (c = k[p]) } n[PX] = o; this.runs = n.slice(0, o); free(n); free(k) }
+  pack(k: Uint8Array) { this.runs = toRuns(k, PX); free(k) }
   private static open: GroundChunk[] = []; private px?: Uint8Array
   /** the raster as pixels, for code that reads a whole chunk. The last few stay open */
   get kind(): Uint8Array | undefined {
@@ -23,25 +24,22 @@ export class GroundChunk {
     const L = GroundChunk.open; L.push(this); if (L.length > 4) L.shift()!.px = undefined; return k
   }
 }
-/** Reads a file and hands over its records while it arrives: it is never whole in memory. index: [.., .., offset, length], sorted by offset */
-async function records(url: string, index: number[][], cb: (at: number, buf: ArrayBuffer) => void) {
-  const rd = (await binStream(url)).getReader(); let k = 0, pos = 0, out: Uint8Array | undefined, n = 0
-  for (; ;) {
-    const { done, value: v } = await rd.read(); if (done) break
-    for (let p = 0; p < v.length && k < index.length;) { const [, , off, len] = index[k]; if (pos + p < off) { p = Math.min(v.length, off - pos); continue } out ??= new Uint8Array(len); const m = Math.min(len - n, v.length - p); out.set(v.subarray(p, p + m), n); n += m; p += m; if (n === len) { cb(k++, out.buffer as ArrayBuffer); out = undefined; n = 0 } }
-    pos += v.length; free(v)
-  }
-  if (k < index.length) throw new Error(url + ' is cut')
-}
 export class CityGround implements Ground {
   chunks = new Map<string, GroundChunk>()
   /** nodes of the terrain next to water, set by Sea */ shoal?: Uint8Array
   group = new THREE.Group(); bounds!: number[]; readonly CH: number; private H: Uint16Array; private T: Terr; mat!: THREE.MeshStandardMaterial
   private constructor(meta: any, h: ArrayBuffer) { this.CH = meta.chunk; this.T = meta.terrain; this.H = new Uint16Array(h); this.bounds = meta.bounds }
   static async load(base = './data/') {
-    const [m, h] = await Promise.all([fetch(base + 'ground.json').then(r => r.json()), fetch(base + 'terrain.bin').then(r => r.arrayBuffer())]), g = new CityGround(m, h), ix = [...m.index as number[][]].sort((a, b) => a[2] - b[2])
-    await records(base + 'ground.bin', ix, (k, buf) => { const [i, j] = ix[k]; g.chunks.set(i + ',' + j, new GroundChunk(i, j, !PACKED ? buf : order(buf, true) /* the published file has another order, see ground-order.mjs */)) }); return g
+    const [m, h, b] = await Promise.all([get(base + 'ground.json').then(r => r.json()), get(base + 'terrain.bin').then(r => r.arrayBuffer()), bin(base + 'ground.bin')]), g = new CityGround(m, h)
+    if (!PACKED) for (const [i, j, off, len] of m.index as number[][]) g.chunks.set(i + ',' + j, new GroundChunk(i, j, b.slice(off, off + len)))
+    else { // the published files, see tools/pack.mjs: the surfaces of the whole city, the shapes around the first places
+      let at = 0; for (const [i, j, n] of m.index as number[][]) { const c = new GroundChunk(i, j, NONE); c.runs = openRuns(b.slice(at, at += n), PX); g.chunks.set(i + ',' + j, c) }
+      g.shapes(m.index, b, 0); g.rest = async () => g.shapes(m.index, await bin(base + 'ground-far.bin'), 1)
+    }
+    free(b); return g
   }
+  /** loads the shapes of the rest of the city. Until then a piece that is asked is not built */ rest?: () => Promise<void>
+  private shapes(index: number[][], b: ArrayBuffer, file: number) { for (const [i, j, , f, off, len] of index) if (f === file) { const c = this.chunks.get(i + ',' + j)!; c.buf = b.slice(off, off + len); c.shut = true } }
   /** terrain only, without curbs. z is south, so the grid uses y = -z */
   terrain(x: number, z: number) {
     const T = this.T, u0 = (x - T.x0) / T.cell, v0 = (-z - T.y0) / T.cell, i = Math.max(0, Math.min(T.nx - 2, Math.floor(u0))), j = Math.max(0, Math.min(T.ny - 2, Math.floor(v0))), u = u0 - i, v = v0 - j, k = j * T.nx + i, H = this.H
@@ -55,12 +53,12 @@ export class CityGround implements Ground {
   /** softened over the wheel contact so that curbs are bumps, not teleports */
   wheelHeight(x: number, z: number) { const e = 0.16; return this.terrain(x, z) + CURB * 0.25 * (this.up(x - e, z) + this.up(x + e, z) + this.up(x, z - e) + this.up(x, z + e)) }
   async inflate(onProgress?: (f: number) => void) {
-    const cs = [...this.chunks.values()]; let n = 0
+    if (PACKED) return; const cs = [...this.chunks.values()]; let n = 0
     const one = async (c: GroundChunk) => { const h = new Uint32Array(c.buf, 0, 5), end = c.buf.byteLength; let p = 20 + h[1] * (h[4] & 1 ? 4 : 2); p = Math.ceil(p / 4) * 4 + h[0] * 4 + h[2] * 8 + h[0] * 2; const s = new Blob([new Uint8Array(c.buf, p, Math.min(h[3], end - p))]).stream().pipeThrough(new DecompressionStream('deflate')); c.pack(new Uint8Array(await new Response(s).arrayBuffer())); const all = c.buf; c.buf = all.slice(0, p); free(all); onProgress?.(++n / cs.length) }
     for (let i = 0; i < cs.length; i += 24) await Promise.all(cs.slice(i, i + 24).map(one))
   }
   build(ctx: Ctx, key: string) {
-    const c = this.chunks.get(key); if (!c || c.mesh) return c?.mesh; const C = this.CH, B = c.buf, h = new Uint32Array(B, 0, 5), [nv, ni, nk, , fl] = h, wide = fl & 1, nq = fl >> 1; let p = 20
+    const c = this.chunks.get(key); if (!c || c.mesh || !c.buf.byteLength) return c?.mesh; if (c.shut) { c.buf = order(c.buf, true); c.shut = false } const C = this.CH, B = c.buf, h = new Uint32Array(B, 0, 5), [nv, ni, nk, , fl] = h, wide = fl & 1, nq = fl >> 1; let p = 20
     const idx = wide ? new Uint32Array(B, p, ni) : new Uint16Array(B, p, ni); p += ni * (wide ? 4 : 2); p = Math.ceil(p / 4) * 4
     const V = new Int16Array(B, p, nv * 2); p += nv * 4; const K = new Int16Array(B, p, nk * 4); p += nk * 8; const mt = new Uint8Array(B, p, nv); p += nv; const an = new Uint8Array(B, p, nv)
     const N = nv + nk * 10, pos = new Float32Array(N * 3), nm = new ArrayBuffer(N * 8), nor = new Int8Array(nm), mm = new Uint8Array(nm), I = N < 65536 ? new Uint16Array(ni + nk * 24) : new Uint32Array(ni + nk * 24) /* strides of 4 bytes: Metal copies anything else */, ox = (c.i + .5) * C, oz = -(c.j + .5) * C, e = 6

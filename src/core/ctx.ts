@@ -20,3 +20,7 @@ export interface Ctx {
   lit<T extends THREE.Material>(m: T): T
 }
 export interface System { update(dt: number): void; dispose?(): void }
+/** is this the shadow map of what is close to the camera, or the wide one? */
+export const closeShadow = (c: THREE.Camera) => { const o = c as THREE.OrthographicCamera; return o.right - o.left < 95 }
+/** phone: what stands next to the camera is drawn in the close shadow map only */
+export function castNear(m: THREE.Mesh) { if (!LITE) return; let a = 0, n = Infinity; m.onBeforeShadow = (_r: any, _o: any, c: any, sc: any) => { const d = m.geometry.drawRange, p = m.matrixWorld.elements, e = c.matrixWorld.elements; a = d.start; n = d.count; if (Math.hypot(p[12] - e[12], p[14] - e[14]) < 14 && !closeShadow(sc)) m.geometry.setDrawRange(0, 0) }; m.onAfterShadow = () => m.geometry.setDrawRange(a, n) }

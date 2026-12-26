@@ -4,7 +4,7 @@
 
 ## Test parameters
 
-`/?play=1` skips the title. `hour=17.5`, `x= z= yaw=` (metres from Plaça de Catalunya, x east, z south), `q=low|medium|high|ultra`. `no=` leaves modules out: b buildings, s street furniture and trees, a people and traffic, u interface, n sound. `ai=` leaves parts of the street life out: p people, t traffic, k parked vehicles, g police, c cycles. `nowarm` skips the preparation of the shaders.
+`/?play=1` skips the title. `hour=17.5`, `x= z= yaw=` (metres from Plaça de Catalunya, x east, z south), `q=low|medium|high|ultra`. `no=` leaves modules out: b buildings, s street furniture and trees, a people and traffic, u interface, n sound. `ai=` leaves parts of the street life out: p people, t traffic, k parked vehicles, g police, c cycles. `nowarm` skips the preparation of the shaders. `lite=1` plays the phone version on a computer, `ease=0..3` forces a comfort step (see below).
 
 ## Checks
 
@@ -27,6 +27,10 @@ The browser tests go through `tools/shot.mjs`, which starts Chrome with the real
 
 Sharpness: `src/core/pace.ts` lowers the resolution of a slow game and brings it back. `node tools/pace-test.mjs` plays it against made-up phones (slow, capped at 30 pictures a second, 50 to 120 Hz) in a second: run it after any change there.
 
+Slow devices: a lower resolution only helps the graphics chip, so `src/core/ease.ts` also gives things up in three steps (distance of the shadows, details, trees and people, then the reflections) and takes them back when there is room. A module asks `ease(a, b, c)` for the value of the present step. The step is remembered for the next visit. The same test covers it.
+
+Loading: `node tools/load.mjs "<address>" --mbps 20 --cpu 4` imitates a slow phone and says when the title opens, when one can ride, and which files were asked for nothing. The order is in `src/core/early.ts`: what the title shows, what the ride needs, then the voices, then the rest of the city. The build (`tools/pack.mjs`) cuts the city in two, near the first places and the rest. `window.__open` is true when the title is on the screen, `window.__ready` when people, traffic and sound are there. Someone who presses Play in between sees the loading screen again.
+
 Memory: `node tools/wkmem.mjs "<address>" --stay 14` opens the page in the WebKit of macOS, the nearest thing to an iPhone, and gives its highest and settled memory. `tools/gpumem.js` and `tools/arrays.js` say who holds it. `src/world/pictures.ts` frees pictures once they are on the graphics card. `tools/neg.js` looks for negative light, black and see-through pixels, `tools/flat.js` for triangles whose corners disagree.
 
 Others are pieces of JavaScript run inside the page: `tools/flash.js` (no empty picture when the resolution changes), `tools/glerr.js` (no WebGL error while riding, and the name of the object if there is one), `tools/hitch.js` (long frames and what caused them). `tools/ai-page.js` gives them an automatic rider. For example, 12 seconds of riding while watching for WebGL errors:
@@ -42,6 +46,9 @@ node tools/shot.mjs "http://localhost:5199/?play=1&x=-300&z=-430" shots/x.png --
 - Anything that divides in a shader can give an invalid pixel, and the bloom spreads it into a black square. `mpFinite` in `src/core/engine.ts` contains it, but fix the source too. `isnan()` is removed by the compiler on Metal.
 - Resize the picture before drawing it, never after: resizing empties the canvas.
 - The coast is corrected by `Streetscape.prepare` before monuments and buildings copy the terrain, otherwise a concrete floor covers the beaches.
+- On a phone, what arrives together adds up: the voices and the rest of the city load one after the other to keep the highest memory down. Measure with `lite=1`, several times: one run says nothing.
+- Headless Chrome draws one picture every two seconds on a slowed processor unless it gets `--disable-frame-rate-limit --disable-gpu-vsync`.
+- A small server that drops connections (`python -m http.server`) makes the loading look broken: about sixty files are asked at once.
 - Shaders are compiled behind the loading bar (`Engine.warm`). A new kind of material that only appears during play will cause a stutter.
 
 ## Online version

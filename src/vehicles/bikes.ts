@@ -1,6 +1,6 @@
 /** The player's two-wheelers: hero models with moving parts and anchors for the rider. */
 import * as THREE from 'three'
-import type { Ctx } from '../core/ctx'
+import { castNear, type Ctx } from '../core/ctx'
 import { PART, LIGHT } from './tables'
 import { baseMaterial, patchVehicle, vehShared } from './matlib'
 import { decode, fetchPack, type PackEntry } from './load'
@@ -98,7 +98,7 @@ export function createBike(kind: BikeKind, ctx: Ctx): Bike {
     const g = geometry('bike_' + kind, bin); U.uSc.value = meta.scale
     // bind in model space whatever the current pose of the root is; glass is a second mesh because it casts no shadow
     const inv = pos.map(p => new THREE.Matrix4().makeTranslation(-p.x, -p.y, -p.z)), sk = new THREE.Skeleton(bones, inv), bm = new THREE.Matrix4().makeScale(meta.scale, meta.scale, meta.scale)
-    mats.forEach((m, i) => { const [st, n] = meta.lods[0][i]; if (!n) return; let gi = g; if (i) { gi = new THREE.BufferGeometry(); gi.attributes = g.attributes; gi.setIndex(g.index); gi.setDrawRange(st, n); gi.boundingSphere = g.boundingSphere } const o = new THREE.SkinnedMesh(gi, m); o.castShadow = !i; o.receiveShadow = true; o.boundingSphere = new THREE.Sphere(new THREE.Vector3(), 2); o.frustumCulled = false; o.renderOrder = i; o.name = 'bike-' + (i ? 'glass' : 'body'); root.add(o); o.bind(sk, bm); meshes.push(o) })
+    mats.forEach((m, i) => { const [st, n] = meta.lods[0][i]; if (!n) return; let gi = g; if (i) { gi = new THREE.BufferGeometry(); gi.attributes = g.attributes; gi.setIndex(g.index); gi.setDrawRange(st, n); gi.boundingSphere = g.boundingSphere } const o = new THREE.SkinnedMesh(gi, m); o.castShadow = !i; if (!i) castNear(o); o.receiveShadow = true; o.boundingSphere = new THREE.Sphere(new THREE.Vector3(), 2); o.frustumCulled = false; o.renderOrder = i; o.name = 'bike-' + (i ? 'glass' : 'body'); root.add(o); o.bind(sk, bm); meshes.push(o) })
     api.setLoad(wantLoad)
   })
   const q = new THREE.Quaternion(), pd = A.pedalTilt ?? 0

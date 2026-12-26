@@ -1,6 +1,7 @@
 /** Mediterranean: one camera centred sheet with moving waves, sun glitter, sky and cloud reflection, turquoise shallows, breakers on the sand,
  *  foam on the breakwaters and calm harbours. Shore maps: pipeline/horizon.py (sea part), all derived from the ground raster. */
 import * as THREE from 'three'
+import { get } from '../core/early'
 import { FullScreenQuad } from 'three/addons/postprocessing/Pass.js'
 import { LITE, type Ctx } from '../core/ctx'
 import type { CityGround } from './ground'
@@ -38,7 +39,7 @@ export class Sea {
   private constructor(meta: ShoreMeta, d: Uint8Array) { this.shore = { meta, d }; this.group.name = 'sea'; this.u = { uT: { value: 0 } } }
   /** first step, before anything reads the terrain: shore maps, and a sea floor for the terrain model */
   static async shore(ctx: Ctx, ground: CityGround, data: string) {
-    const m = await fetch(data + 'horizon_shore.json').then(r => r.json()) as ShoreMeta, N = m.w * m.h, d = new Uint8Array(N * 4).fill(255) /* three grey pictures one above the other -> r, g, b */; await readRows(data + 'horizon_shore.webp', (at, p) => { for (let i = 0; i < p.length; i += 4) { const k = at + i / 4, c = Math.floor(k / N); if (c < 3) d[(k - c * N) * 4 + c] = p[i] } })
+    const m = await get(data + 'horizon_shore.json').then(r => r.json()) as ShoreMeta, N = m.w * m.h, d = new Uint8Array(N * 4).fill(255) /* three grey pictures one above the other -> r, g, b */; await readRows(data + 'horizon_shore.webp', (at, p) => { for (let i = 0; i < p.length; i += 4) { const k = at + i / 4, c = Math.floor(k / N); if (c < 3) d[(k - c * N) * 4 + c] = p[i] } })
     const s = new Sea(m, d); s.floor(ctx, ground); return s
   }
   /** The terrain model has no sea floor: its nodes climb to 8 m out at sea and pull the edge of the beaches up. Nodes in open water go down to -3.2 m, nodes next to a beach

@@ -1,11 +1,12 @@
 /** The real city assembled: ground, walls, street names, crossings, routes, streaming around the camera. */
+import { get } from '../core/early'
 import type * as THREE from 'three'
 import type { Ctx, GroundKind } from '../core/ctx'
 import { CityGround } from './ground'
 import { CityData } from './city-data'
 import { Colliders } from './collide'
 /** public/data/graph.json, see docs/DATA.md */
-export interface CityGraph { nodes: [number, number, number][]; edges: [number, number, number, number, number, number, number[], number[], number[], number][]; names: string[]; walk: { nodes: [number, number][]; edges: [number, number, number, number][] } }
+export interface CityGraph { nodes: [number, number, number][]; edges: [number, number, number, number, number, number, number[], number[], number[], number][]; names: string[]; /** see CityMap.paths() */ walk: { nodes: [number, number][]; edges: [number, number, number, number][] } }
 /** public/data/street.json, see docs/DATA.md */
 export interface StreetData { furniture: Record<string, [number, number, number, number][]>; shops: [number, number, string, number][]; parked: [number, number, number, number][] }
 const CH = 250, UNDER = 700, key = (x: number, z: number, g: number) => (Math.floor(x / g) + 4096) * 8192 + Math.floor(z / g) + 4096
@@ -15,11 +16,10 @@ export class CityMap {
   constructor(readonly ground: CityGround, readonly data: CityData, readonly graph: CityGraph, readonly street: StreetData) {
     data.index.forEach(([i, j], k) => this.byCell.set(i + ',' + j, k)); graph.nodes.forEach(() => this.adj.push([]))
     graph.edges.forEach((e, n) => { this.adj[e[0]].push(n); this.adj[e[1]].push(n); const p = e[6]; for (let k = 0; k + 3 < p.length; k += 2) this.index(p[k], p[k + 1], p[k + 2], p[k + 3], n) })
-    for (const w of graph.walk.edges) if (w[3] === 1) for (const q of [w[0], w[1]]) { const [x, z] = graph.walk.nodes[q], h = key(x, z, 8); (this.cross.get(h) ?? this.cross.set(h, []).get(h)!).push(x, z) }
   }
   static async load<T extends CityMap>(this: new (g: CityGround, d: CityData, gr: CityGraph, st: StreetData) => T, base: string, progress?: (f: number, what: string) => void): Promise<T> {
-    const j = (f: string) => fetch(base + f).then(r => { if (!r.ok) throw new Error(f + ' ' + r.status); return r.json() }); let n = 0; const step = <T>(p: Promise<T>, w: string) => p.then(v => { progress?.(++n / 4, w); return v })
-    const [g, d, gr, st] = await Promise.all([step(CityGround.load(base), 'ground'), step(CityData.load(base), 'buildings'), step(j('graph.json'), 'graph'), step(j('street.json'), 'street')]); return new this(g, d, gr, st)
+    const j = (f: string) => get(base + f).then(r => { if (!r.ok) throw new Error(f + ' ' + r.status); return r.json() }); let n = 0; const step = <T>(p: Promise<T>, w: string) => p.then(v => { progress?.(++n / 4, w); return v })
+    const [g, d, gr, st] = await Promise.all([step(CityGround.load(base), 'ground'), step(CityData.load(base), 'buildings'), step(j('graph.json'), 'graph'), step(j('street.json'), 'street')]); const c = new this(g, d, gr, st); c.base = base; return c
   }
   setExclusions(p: [number, number][][]) { this.exclude = p; this.exBox = p.map(q => [Math.min(...q.map(v => v[0])), Math.min(...q.map(v => v[1])), Math.max(...q.map(v => v[0])), Math.max(...q.map(v => v[1]))]) }
   excluded(x: number, z: number) { for (let k = 0; k < this.exclude.length; k++) { const b = this.exBox[k]; if (x > b[0] && x < b[2] && z > b[1] && z < b[3] && inside(this.exclude[k], x, z)) return true } return false }
@@ -80,14 +80,27 @@ export class CityMap {
   /** adds the vertices of an edge that lie between two distances along it, in the order of the ride */
   private piece(e: number, s0: number, s1: number, out: number[]) { const p = this.graph.edges[e][6], n = p.length / 2, at: number[] = [0]; for (let k = 1; k < n; k++) at.push(at[k - 1] + Math.hypot(p[k * 2] - p[k * 2 - 2], p[k * 2 + 1] - p[k * 2 - 1])); const up = s1 >= s0, lo = Math.min(s0, s1) - .05, hi = Math.max(s0, s1) + .05; for (let q = 0; q < n; q++) { const k = up ? q : n - 1 - q; if (at[k] >= lo && at[k] <= hi) out.push(p[k * 2], p[k * 2 + 1]) } }
   /** walls of the chunks around a point, a few per frame */
-  stream(x: number, z: number, r = 420, budget = 2) { if (this.hangQ.length) { this.hang(this.hangQ.pop()!); if (--budget <= 0) return } const i0 = Math.floor((x - r) / CH), i1 = Math.floor((x + r) / CH), j0 = Math.floor((-z - r) / CH), j1 = Math.floor((-z + r) / CH); for (let i = i0; i <= i1; i++) for (let j = j0; j <= j1; j++) { const k = this.byCell.get(i + ',' + j); if (k === undefined || this.walled.has(k)) continue; this.walled.add(k); this.colliders.addChunk(this.data, k, (a, b) => this.excluded(a, b)); this.hangQ.push(k); if (--budget <= 0) return } }
+  stream(x: number, z: number, r = 420, budget = 2) { if (this.hangQ.length) { this.hang(this.hangQ.pop()!); if (--budget <= 0) return } const i0 = Math.floor((x - r) / CH), i1 = Math.floor((x + r) / CH), j0 = Math.floor((-z - r) / CH), j1 = Math.floor((-z + r) / CH); for (let i = i0; i <= i1; i++) for (let j = j0; j <= j1; j++) { const k = this.byCell.get(i + ',' + j); if (k === undefined || this.walled.has(k) || !this.data.has(k)) continue; this.walled.add(k); this.colliders.addChunk(this.data, k, (a, b) => this.excluded(a, b)); this.hangQ.push(k); if (--budget <= 0) return } }
   /** upper floors that stand out over the street: solid when a rider cannot pass under them */
   private hangQ: number[] = []
   private hang(k: number) { const c = this.data.parse(k); for (let w = 0; w < c.nw; w++) { const b = c.wallBase[w]; if (b < -1e8) continue; const x0 = c.ox + c.wall[4 * w], z0 = c.oz + c.wall[4 * w + 1], x1 = c.ox + c.wall[4 * w + 2], z1 = c.oz + c.wall[4 * w + 3], x = (x0 + x1) / 2, z = (z0 + z1) / 2, up = b - this.ground.height(x, z); if (up > 4.5 || this.excluded(x, z)) continue; if (up < 1.9) this.colliders.addSegment(x0, z0, x1, z1, c.top[c.wallPart[w]]); else this.hanging.addSegment(x0, z0, x1, z1, -b) } }
   private groundQ: string[] = []; private lastG = ''
+  /** the footpaths, with the crossings where the kerb is lowered. A file of its own in the published game (tools/pack.mjs), read when the title is on the screen */
+  async paths() {
+    const g = this.graph; g.walk ??= await get(this.base + 'walk.json').then(r => { if (!r.ok) throw new Error('walk.json ' + r.status); return r.json() })
+    if (!this.cross.size) for (const w of g.walk.edges) if (w[3] === 1) for (const q of [w[0], w[1]]) { const [x, z] = g.walk.nodes[q], h = key(x, z, 8); (this.cross.get(h) ?? this.cross.set(h, []).get(h)!).push(x, z) }
+  }
+  private base = './data/'
+  /** has everything within r metres arrived? */
+  here(x: number, z: number, r = 600) { for (let i = Math.floor((x - r) / CH); i <= Math.floor((x + r) / CH); i++) for (let j = Math.floor((-z - r) / CH); j <= Math.floor((-z + r) / CH); j++) { const k = this.byCell.get(i + ',' + j), g = this.ground.chunks.get(i + ',' + j); if (k !== undefined && !this.data.has(k) || g && !g.mesh && !g.buf.byteLength) return false } return true }
+  /** the rest of the city, behind the open game. It tries for ever: without it the ground and the walls would be missing further away */
+  async more() {
+    const get = async (f?: () => Promise<void>) => { for (let k = 1; f; k++) try { await f(); this.lastG = ''; return } catch (e) { console.warn('city', e); await new Promise(r => setTimeout(r, Math.min(60, 2 ** k) * 1000)) } }
+    await get(this.ground.rest); await get(this.data.rest)
+  }
   /** ground meshes near the camera: nearest first, at most one built per frame */
   streamGround(ctx: Ctx, view: number, budget = 1) {
-    const c = ctx.camera.position, k = Math.floor(c.x / 60) + ',' + Math.floor(c.z / 60) + ',' + view; if (k !== this.lastG) { this.lastG = k; const d = (q: { i: number; j: number }) => Math.hypot((q.i + .5) * CH - c.x, -(q.j + .5) * CH - c.z); this.groundQ = [...this.ground.chunks].filter(([, q]) => !q.mesh && d(q) < view).sort((a, b) => d(b[1]) - d(a[1])).map(q => q[0]); for (const q of this.ground.chunks.values()) if (q.mesh) { const far = d(q); q.mesh.visible = far < view + 200; /* the dark plate that fills the hairline gaps: useless far away, and one draw call each */ for (const o of q.mesh.children) o.visible = far < UNDER } }
+    const c = ctx.camera.position, k = Math.floor(c.x / 60) + ',' + Math.floor(c.z / 60) + ',' + view; if (k !== this.lastG) { this.lastG = k; const d = (q: { i: number; j: number }) => Math.hypot((q.i + .5) * CH - c.x, -(q.j + .5) * CH - c.z); this.groundQ = [...this.ground.chunks].filter(([, q]) => !q.mesh && q.buf.byteLength && d(q) < view).sort((a, b) => d(b[1]) - d(a[1])).map(q => q[0]); for (const q of this.ground.chunks.values()) if (q.mesh) { const far = d(q); q.mesh.visible = far < view + 200; /* the dark plate that fills the hairline gaps: useless far away, and one draw call each */ for (const o of q.mesh.children) o.visible = far < UNDER } }
     while (budget-- > 0 && this.groundQ.length) { const m = this.ground.build(ctx, this.groundQ.pop()!) as THREE.Object3D | undefined; if (m && Math.hypot(m.position.x + CH / 2 - c.x, m.position.z - CH / 2 - c.z) > UNDER) for (const o of m.children) o.visible = false }
     return this.groundQ.length
   }

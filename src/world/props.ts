@@ -2,6 +2,7 @@
  *  Everything can be hit: small impulse solver (ground contacts on 8 corners, friction, spin, sleep). */
 import * as THREE from 'three'
 import type { Ctx } from '../core/ctx'
+import { ease } from '../core/ease'
 import { rng, hash32, type Rng } from '../core/rng'
 import type { CityGround } from './ground'
 import { InstSet, type ViewCull } from './furniture-inst'
@@ -114,7 +115,7 @@ export class Props {
       for (const s of prev) { s.near.begin(); s.near.end(); s.far?.begin(); s.far?.end() }
     }
     for (const c of this.close) for (const f of c.flocks) this.fly(f, dt)
-    const q = ctx.quality === 'low' ? .55 : ctx.quality === 'medium' ? .8 : 1; let n = 0, tr = 0
+    const q = (ctx.quality === 'low' ? .55 : ctx.quality === 'medium' ? .8 : 1) * ease(1, .9, .75, .6); let n = 0, tr = 0
     for (const { s, chunks } of this.active) { const { m } = s, D2 = (m.dist * q) ** 2, F2 = m.far ? (m.farD! * q) ** 2 : 1e12, h2 = m.h * .5, Rr = Math.max(h2, m.geo.boundingSphere!.radius); s.near.begin(); s.far?.begin()
       for (const { cx, cz, b } of chunks) { const a = b.a, qx = Math.max(0, Math.abs(cx - ex) - 135), qz = Math.max(0, Math.abs(cz - ez) - 135); if (qx * qx + qz * qz > D2) continue; for (let o = 0; o < a.length; o += W) { if (a[o + 3] <= 0) continue; const x = a[o], z = a[o + 2], dx = x - ex, dz = z - ez, d = dx * dx + dz * dz; if (d > D2) continue; const y = a[o + 1] + h2; if (cull.view(x, y, z, Rr)) { n++; if (d < F2) { s.near.main.push(a, o); tr += s.near.tris } else { s.far!.main.push(a, o); tr += s.far!.tris } } for (let e = 0; e < s.cast; e++) if (d < 4900 && cull.shadow(e, x, y, z, Rr)) s.near.sh[e]?.push(a, o) } }
       s.near.end(); s.far?.end() } this.stats.n = n; this.stats.tris = tr

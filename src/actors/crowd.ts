@@ -2,6 +2,7 @@
     const crowd = await Crowd.load(ctx); const id = crowd.spawn({ x, y, z, yaw }); crowd.play(id, 'walk'); crowd.setPose(id, x, y, z, yaw); crowd.update(dt) */
 import * as THREE from 'three'
 import type { Ctx } from '../core/ctx'
+import { ease } from '../core/ease'
 import { rng } from '../core/rng'
 import { B, NB, buf, clipRows, decodeMesh, loadCharData, url, Pose, rowTmp, type AvatarMeta, type CharData, type CharMesh, type Clip } from './chars-skel'
 import { BonePass, IT, MAX_OVER, SLOTS, patchDepth, patchLit, type PedUniforms } from './chars-gpu'
@@ -49,7 +50,7 @@ export class Crowd {
     const c = new Crowd(ctx, d, list, meshes, o); await c.loadTextures(); return c
   }
   private constructor(private ctx: Ctx, readonly data: CharData, list: AvatarMeta[], meshes: CharMesh[][], o: CrowdOpts) {
-    const max = this.max = o.max ?? 220; this.avatars = list; const plain = list.map((_, i) => i).filter(i => !/police|chef|worker|delivery/.test(list[i].archetype ?? '')); this.pool = plain.length ? plain : list.map((_, i) => i); this.shadowFar = o.shadowFar ?? 70; if (o.far) this.lodDist[2] = o.far
+    const max = this.max = o.max ?? 220; this.avatars = list; const plain = list.map((_, i) => i).filter(i => !/police|chef|worker|delivery/.test(list[i].archetype ?? '')); this.pool = plain.length ? plain : list.map((_, i) => i); this.shadowFar = o.shadowFar ?? (ctx.lite ? 48 : 70); if (o.far) this.lodDist[2] = o.far
     if (ctx.quality === 'low') this.lodDist = [7, 24, 90]; if (ctx.quality === 'medium') this.lodDist = [10, 32, 130]; if (ctx.quality === 'ultra') this.lodDist = [20, 60, 220]
     this.accK = (o.accessories ?? 1) * (ctx.quality === 'low' ? .5 : 1)
     this.pass = new BonePass(data, max, ctx.lite); const props = buildProps(data), parts: Record<string, CharMesh> = { ...buildHats(), ...buildGlasses(), shopper: shopper() }, bags = meshes.map((L, i) => /police|chef|waiter|worker|delivery/.test(list[i].archetype) ? {} : buildBags(list[i], L[0], data.rest[list[i].sex]) as Record<string, CharMesh>), all = [...meshes.flat(), ...Object.values(props), ...Object.values(parts), ...bags.flatMap(b => Object.values(b))]; this.fits = meshes.map((L, i) => headFit(list[i], L[0], data.rest[list[i].sex]))
@@ -162,7 +163,7 @@ export class Crowd {
       I[o + 15] = Math.max(0, p.over); I[o + 16] = p.over >= 0 ? p.ow : 0; I[o + 18] = p.av
       I[o + 17] = p.scale; I[o + 20] = p.x; I[o + 21] = p.y; I[o + 22] = p.z; I[o + 23] = p.yaw
     }
-    const cam = this.ctx.camera; this.camPos.setFromMatrixPosition(cam.matrixWorld); this.lodScale = 1 / Math.min(1.6, Math.max(.35, Math.tan(THREE.MathUtils.degToRad(cam.fov / 2)) / .52))
+    const cam = this.ctx.camera; this.camPos.setFromMatrixPosition(cam.matrixWorld); this.lodScale = 1 / Math.min(1.6, Math.max(.35, Math.tan(THREE.MathUtils.degToRad(cam.fov / 2)) / .52)) * ease(1, .9, .75, .65)
     if (this.hi > 0) this.pass.render(this.ctx.renderer, this.hi); this.stats.ms = performance.now() - t0
   }
   private cull(cam: THREE.Camera, shadow: boolean) {

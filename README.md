@@ -15,7 +15,7 @@ A browser game, half open-world chaos, half love letter to a city. The map is no
 
 ## Play
 
-**In the browser: [orbitaloop.github.io/malparit-bcn](https://orbitaloop.github.io/malparit-bcn/)** (about 60 MB the first time, then the browser keeps the files).
+**In the browser: [orbitaloop.github.io/malparit-bcn](https://orbitaloop.github.io/malparit-bcn/)** (about 45 MB on a phone and 55 MB on a computer the first time, then the browser keeps the files; you can ride long before the end).
 
 On your own machine, you need [Node.js](https://nodejs.org) 22.12 or later and a computer with a decent graphics chip.
 
@@ -29,7 +29,7 @@ npm run preview -- --port 5200
 
 Then open http://localhost:5200. The game speaks Spanish, Catalan, French and English: it follows the language of your browser (Spanish when it knows none of yours), and you can change it in the settings.
 
-It was developed and tested in Chrome on an Apple Silicon Mac. It also runs in Firefox 161 and in the engine of Safari on the same machine. Phones have touch controls and a light mode, tested in emulation only: the game is still heavy for them, and old phones may close the page. Windows and Linux are untested. Reports are welcome.
+It was developed and tested in Chrome on an Apple Silicon Mac. It also runs in Firefox 161 and in the engine of Safari on the same machine. Phones have touch controls and a light mode, and the game lowers its own quality when it runs slowly. It is still heavy for old phones, which may close the page. Windows and Linux are untested. Reports are welcome.
 
 ## Controls
 
@@ -76,13 +76,17 @@ You do not need the pipeline to play or to change the game: its results are in `
 
 Only want the city, without the scooters and the insults? It is a project of its own: [Barcelona 3D](https://github.com/orbitaloop/barcelona-3d), a base for other games, simulations and maps.
 
-## Contributing
+## Make it yours
 
-Bug reports, corrections by people who live there, better insults in your language: open an issue or a pull request. House rules for the insults: rude and funny, never about skin, religion, gender, sexuality, disability or body, and never about origin either (the only exception is a pair of affectionate nicknames that Catalans give to people from Barcelona). Nobody dies and no child is ever hit.
+The game is open source, so take it: fix it, change it, publish your own version, even a paid one. New insults, new jobs, another vehicle, a kinder city or a worse one, most of it is in `src/game`. If you only want the streets, start from [Barcelona 3D](https://github.com/orbitaloop/barcelona-3d).
+
+The licence only asks you to keep the copyright notice (the data and the voices have their own terms, see [Licences](#licences)). If you publish something made from it, open an issue to show it. A link back to this page or to [Simple AI Studio](https://simpleaistudio.com) is a nice way to say thank you, never an obligation.
+
+To improve this version: bug reports, corrections by people who live there and better insults in your language are welcome as issues or pull requests. House rules for the insults: rude and funny, never about skin, religion, gender, sexuality, disability or body, and never about origin either (the only exception is a pair of affectionate nicknames that Catalans give to people from Barcelona). Nobody dies and no child is ever hit.
 
 ## Who made it
 
-MALPARIT! was made in Barcelona with AI agents by [Simple AI Studio](https://simpleaistudio.com), which teaches small companies to put AI to work on their own tasks: [AI training in Barcelona](https://simpleaistudio.com/es/formacion-ia-barcelona/) in your office, or live online. The story of the project, and what a business can learn from it: [English](https://simpleaistudio.com/blog/what-building-a-video-game-with-ai-teaches-small-business/), [español](https://simpleaistudio.com/es/blog/videojuego-barcelona-ia-lecciones-pymes/), [français](https://simpleaistudio.com/fr/blog/jeu-video-barcelone-ia-lecons-pme/).
+A French person who settled near Barcelona, fell for the city and is learning Catalan, one insult at a time. MALPARIT! was made with AI agents by their company, [Simple AI Studio](https://simpleaistudio.com), which teaches small companies to put AI to work on their own tasks: [AI training in Barcelona](https://simpleaistudio.com/es/formacion-ia-barcelona/) in your office, or live online. The story of the project, and what a business can learn from it: [English](https://simpleaistudio.com/blog/what-building-a-video-game-with-ai-teaches-small-business/), [español](https://simpleaistudio.com/es/blog/videojuego-barcelona-ia-lecciones-pymes/), [français](https://simpleaistudio.com/fr/blog/jeu-video-barcelone-ia-lecons-pme/).
 
 ## Licences
 

@@ -1,6 +1,7 @@
 /** The game itself: boot, main loop, player and bike, falls, modes. Everything else is a GameSystem plugged in main.ts. */
 import * as THREE from 'three'
 import { Engine } from '../core/engine'
+import { ease } from '../core/ease'
 import { EventBus } from '../core/events'
 import { Input } from '../core/input'
 import { LITE, type Ctx, type Quality } from '../core/ctx'
@@ -14,6 +15,7 @@ import { ChaseCamera } from './camera'
 import { Fx } from './fx'
 import { Tumble } from './tumble'
 import { TitleFlight, type Shot } from './title'
+import { voiced } from '../core/early'
 import { buildBoxes } from './boxes'
 import { RagWalls } from './ragwalls'
 import { Rider } from '../actors/rider'
@@ -26,7 +28,7 @@ const V = () => new THREE.Vector3()
 export class Game implements GameApi {
   readonly engine: Engine; readonly ctx: Ctx; readonly input: Input; readonly player = new Player(); readonly bodies = new Bodies(); city!: City; cam!: ChaseCamera; fx!: Fx; title!: TitleFlight; lm!: Landmarks; rider!: Rider; private ragWalls = new RagWalls()
   /** what the player changed: the rest keeps following the browser and the device */ private chosen: Partial<Settings> = {}
-  mode: GameApi['mode'] = 'boot'; settings: Settings; hour = 19.1; landmarks: LandmarkInfo[] = []; readonly bikes = new Map<BikeKind, Bike>(); bike!: Bike; load: LoadKind = 'none'; readonly systems: GameSystem[] = []; readonly tumble = new Tumble(); buildings?: { update(dt: number): void; ready(x: number, z: number, r: number): Promise<void> }; scape?: any
+  mode: GameApi['mode'] = 'boot'; settings: Settings; hour = 19.1; landmarks: LandmarkInfo[] = []; readonly bikes = new Map<BikeKind, Bike>(); bike!: Bike; load: LoadKind = 'none'; readonly systems: GameSystem[] = []; readonly tumble = new Tumble(); buildings?: { update(dt: number): void; ready(x: number, z: number, r: number): Promise<void>; shown?(x: number, z: number, r: number): boolean }; scape?: any
   /** test hooks: fixed time step and free camera */ freeCam = false; stats = { cpu: 0, ms: 16 }
   private target = V(); private head = V(); private fallT = 0; private raise = 0; private lastK = ''; private streetT = 0; private hourT = 1; private lastHour = -1; private last = 0; private q = new THREE.Quaternion(); private e = new THREE.Euler(0, 0, 0, 'YXZ'); private tmp = V(); private inited = false
   constructor(parent: HTMLElement) {
@@ -37,16 +39,20 @@ export class Game implements GameApi {
     this.player.setSpec(BIKE_SPECS[BIKE_KINDS[0]]); this.input.on(a => this.action(a))
   }
   get ground() { return this.city.ground } get colliders() { return this.city.colliders } get graph() { return this.city.graph } get street() { return this.city.street }
-  add<T extends GameSystem>(s: T) { this.systems.push(s); return s }
+  /** first: before the systems that are already there */
+  add<T extends GameSystem>(s: T, first = false) { if (first) this.systems.unshift(s); else this.systems.push(s); return s }
+  private born = () => { }; /** resolves when the street lives: bikes, people, traffic, sound. The title is on the screen before that */ readonly alive = new Promise<void>(ok => { this.born = ok })
+  /** what the title does not need: the bikes, the footpaths, the engine of the falls. Then the caller plugs people and sound, and calls the result */
+  async populate() { await Promise.all([loadBikes(), this.city.paths(), this.rider.physics]); return this.born }
   /** loads the city and the player. progress 0..1 */
   async boot(progress: (f: number, what: string) => void, at: { x: number; z: number; yaw: number } = START) {
-    const base = import.meta.env.BASE_URL, P = progress; P(.02, 'map'); const bikes = loadBikes(), city = this.city = await City.load(base + 'data/', f => P(.02 + f * .28, 'map')); city.bodies = this.bodies; this.engine.scene.add(city.ground.group)
-    this.rider = new Rider(this.ctx, 'dani'); await Promise.all([city.ground.inflate(), bikes, this.rider.ready]);
+    const base = import.meta.env.BASE_URL, P = progress; P(.02, 'map'); const city = this.city = await City.load(base + 'data/', f => P(.02 + f * .28, 'map')); city.bodies = this.bodies; this.engine.scene.add(city.ground.group)
+    this.rider = new Rider(this.ctx, 'dani'); await Promise.all([city.ground.inflate(), this.rider.ready]);
     // the coast is corrected before monuments and buildings copy the terrain, otherwise a concrete floor covers the beaches
     if (!(new URLSearchParams(location.search).get('no') ?? '').includes('s')) await (await import('../world/streetscape')).Streetscape.prepare(this.ctx, city.ground); P(.42, 'streets'); this.lm = await Landmarks.load(this.ctx); this.landmarks = this.lm.list.filter(l => !l.minor).map(l => ({ id: l.id, name: l.name, x: l.x, z: l.z, radius: l.radius, height: l.height, fact: l.fact })); city.setExclusions(this.lm.excludePolygons); for (const l of this.lm.list) for (const p of l.collide) city.colliders.addPolygon(p); P(.55, 'monuments')
-    this.fx = new Fx(this.ctx); this.cam = new ChaseCamera(this.ctx.camera, city); this.cam.reduced = this.settings.reducedMotion
+    if (!city.here(at.x, at.z)) await city.more(); this.fx = new Fx(this.ctx); this.cam = new ChaseCamera(this.ctx.camera, city); this.cam.reduced = this.settings.reducedMotion
     this.setVehicle(BIKE_KINDS[0], true); this.player.place(at.x, at.z, at.yaw, city); for (let k = 0; k < 40; k++) city.stream(at.x, at.z, 420, 4); this.ctx.camera.position.copy(this.player.pos); this.ctx.camera.position.y += 3
-    this.hook(); this.engine.setHour(this.hour); await this.scenery(P, at); this.title = new TitleFlight(this.ctx.camera, (x, z) => city.ground.terrain(x, z), TITLE); P(.96, 'ready')
+    this.hook(); this.engine.setHour(this.hour); await this.scenery(P, at); this.title = new TitleFlight(this.ctx.camera, (x, z) => city.ground.terrain(x, z), TITLE); this.title.known = NEAR_SHOTS; this.title.clear = () => { const c = this.ctx.camera.position; return this.buildings?.shown?.(c.x, c.z, 900) ?? true }; void voiced.then(() => city.more()).then(() => { this.title.known = Infinity }); P(.96, 'ready')
   }
   private async scenery(P: (f: number, w: string) => void, at: { x: number; z: number }) {
     const mods: any = { ...import.meta.glob('../world/buildings.ts'), ...import.meta.glob('../world/streetscape.ts') }, no = new URLSearchParams(location.search).get('no') ?? ''
@@ -100,7 +106,7 @@ export class Game implements GameApi {
     if (live) { this.hourT -= dt; if (this.hourT < 0 && Math.abs(this.hour - this.lastHour) > .012) { this.hourT = .4; this.lastHour = this.hour; E.setHour(this.hour); x.events.emit('timeOfDay', { hour: this.hour }) } for (const s of this.systems) s.update(dt); this.buildings?.update(dt); this.scape?.update(dt); this.lm.update(dt); this.fx.update(dt) }
     if (this.mode === 'play' && !this.freeCam) this.cam.update(dt, this.player, this.target, this.head, this.input)
     if (live) for (const s of this.systems) s.lateUpdate?.(dt)
-    this.city.streamGround(x, E.q.view, 1); this.stats.cpu += (performance.now() - c0 - this.stats.cpu) * .05; this.stats.ms += (real * 1000 - this.stats.ms) * .05; E.render(real, x.t)
+    this.city.streamGround(x, E.q.view * ease(1, .85, .65, .5), 1); this.stats.cpu += (performance.now() - c0 - this.stats.cpu) * .05; this.stats.ms += (real * 1000 - this.stats.ms) * .05; E.render(real, x.t)
   }
   private play(dt: number) {
     const p = this.player, x = this.ctx, I = this.input, c = this.city, b = this.bike; this.hour = (this.hour + dt * this.settings.clockSpeed / 60) % 24; c.stream(p.pos.x, p.pos.z, 420, 1)
@@ -125,6 +131,7 @@ export class Game implements GameApi {
     const u = this.engine.grade.uniforms.get('uSpeed')!, w = this.settings.reducedMotion ? 0 : Math.min(1, Math.max(0, p.kmh - 30) / 50) * .55 + (p.boosting ? .45 : 0); u.value += (w - u.value) * Math.min(1, dt * 4)
   }
 }
+/** the first shots of TITLE, that only need the part of the city loaded first (FIRST in tools/pack.mjs) */ const NEAR_SHOTS = 2
 const TITLE: Shot[] = [
   { /* Sagrada Familia, Collserola behind */ a: [820, 95, -1330], b: [730, 105, -1400], la: [360, 60, -1850], lb: [360, 75, -1850], dur: 13, fov: 42, hour: 20.3 },
   { /* up the Passeig de Gracia, above the middle of the road: 9 m from the nearest trunk */ a: [-197, 6.5, -324], b: [-316, 5, -453], la: [-404, 11, -549], lb: [-512, 13, -670], dur: 11, fov: 52, hour: 19.3 },
