@@ -11,6 +11,8 @@ A browser game, half open-world chaos, half love letter to a city. The map is no
 | ![Riding through a café terrace](docs/img/terrace.webp) | ![The beach](docs/img/beach.webp) |
 | ![A police motorbike has met a tree](docs/img/police.webp) | ![Shops in the Eixample](docs/img/shops.webp) |
 
+**[Watch 20 seconds of it, with the sound on](https://orbitaloop.github.io/malparit-bcn/clip.mp4)**
+
 ## Play
 
 **In the browser: [orbitaloop.github.io/malparit-bcn](https://orbitaloop.github.io/malparit-bcn/)** (about 60 MB the first time, then the browser keeps the files).

@@ -276,7 +276,7 @@ export class AudioEngine {
   /** silence everybody (arrest, teleport) */ hushAll() { this.voices.forEach(v => this.hush(v)) }
   get talking() { return this.voices.filter(v => !v.dead).length }
   /** raw recording of a line, used by the radio for its announcements */
-  async raw(id: string, k = 0) { return this.pack?.lines[id] ? this.buffer(id, k) : null }
+  async raw(id: string, k = 0) { return this.bin && this.pack?.lines[id] ? this.buffer(id, k) : null } // null while the voices are still on their way: the radio then goes straight to the music
 }
 const P: V3 = { x: 0, y: 0, z: 0 }
 /** at once if it is there, else when it comes: a sound already decoded starts in the same frame */

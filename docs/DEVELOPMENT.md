@@ -23,6 +23,7 @@ The browser tests go through `tools/shot.mjs`, which starts Chrome with the real
 | `tools/t_nan.sh`, `tools/t_where.sh` | one invalid pixel stays one pixel; no invalid pixel while riding |
 | `tools/t_long.sh` | long ride: speed, memory, draw calls |
 | `node --no-warnings tools/audio_names.mjs` | every sound used in the code exists, every line has a voice |
+| `node tools/radio-late.mjs "<address>/?play=1&notrack"` | the radio plays even when the voices arrive late |
 
 Sharpness: `src/core/pace.ts` lowers the resolution of a slow game and brings it back. `node tools/pace-test.mjs` plays it against made-up phones (slow, capped at 30 pictures a second, 50 to 120 Hz) in a second: run it after any change there.
 
