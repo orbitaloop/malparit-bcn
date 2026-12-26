@@ -80,6 +80,10 @@ Only want the city, without the scooters and the insults? It is a project of its
 
 Bug reports, corrections by people who live there, better insults in your language: open an issue or a pull request. House rules for the insults: rude and funny, never about skin, religion, gender, sexuality, disability or body, and never about origin either (the only exception is a pair of affectionate nicknames that Catalans give to people from Barcelona). Nobody dies and no child is ever hit.
 
+## Who made it
+
+MALPARIT! was made in Barcelona with AI agents by [Simple AI Studio](https://simpleaistudio.com), which teaches small companies to put AI to work on their own tasks: [AI training in Barcelona](https://simpleaistudio.com/es/formacion-ia-barcelona/) in your office, or live online. The story of the project, and what a business can learn from it: [English](https://simpleaistudio.com/blog/what-building-a-video-game-with-ai-teaches-small-business/), [español](https://simpleaistudio.com/es/blog/videojuego-barcelona-ia-lecciones-pymes/), [français](https://simpleaistudio.com/fr/blog/jeu-video-barcelone-ia-lecons-pme/).
+
 ## Licences
 
 Code under the [MIT licence](LICENSE). The map data, voices, characters and fonts have their own open licences: see [CREDITS.md](CREDITS.md). In short: © OpenStreetMap contributors (ODbL), Dirección General del Catastro, Ajuntament de Barcelona, Instituto Geográfico Nacional, Microsoft Rocketbox, Piper voices (CC BY-SA).
