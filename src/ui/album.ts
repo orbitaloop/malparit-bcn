@@ -3,6 +3,7 @@ import type { Action } from '../core/input'
 import { INSULTS, type Insult, type Lang } from '../game/insults'
 import { h } from './dom'
 import { getLang, LANG_NAMES, LOCALE, t } from './i18n'
+import { sendBtn } from './sendbtn'
 import { closeBtn, plaque, type Deps, type Screen } from './screens'
 import { gapTile, insultTile } from './tiles'
 const ORDER: Lang[] = ['ca', 'es', 'fr', 'en', 'it', 'de'], RANK = { commun: 0, rare: 1, epique: 2, legendaire: 3 }
@@ -19,7 +20,7 @@ export class Album implements Screen {
   private play(i: Insult) { this.d.game.ctx.events.emit('insultReplay', { insultId: i.id }) }
   private show(i: Insult) {
     const q = this.d.save.data.insults[i.id], who = (l: string[]) => [...new Set(l)].map(w => t('a_' + w).toLocaleLowerCase(LOCALE[getLang()])).map(w => w.startsWith('guàrdia') ? 'Guàrdia Urbana' : w); if (this.note.dataset.i === i.id + (q?.n ?? 0) + getLang()) return; this.note.dataset.i = i.id + (q?.n ?? 0) + getLang()
-    if (q) { const note = i.note?.[getLang()], tr = i.translation[getLang()]; this.note.replaceChildren(h('div.al-big', null, insultTile(i)), h('b.al-r.r-' + i.rarity, null, t('r_' + i.rarity)), h('p.al-tr', null, tr), note ? h('p', null, note) : '', h('p.al-m', null, q.n > 1 ? t('al_heard', q.n) : t('al_once'), h('br'), t('al_first', [q.street.charAt(0).toUpperCase() + q.street.slice(1), new Intl.DateTimeFormat(LOCALE[getLang()], { day: 'numeric', month: 'long' }).format(q.t)].filter(Boolean).join(', ')), h('br'), t('a_' + (q.who || 'local'))), h('button.go', { 'data-k': 'replay', onclick: () => this.play(i) }, t('al_replay'))) }
+    if (q) { const note = i.note?.[getLang()], tr = i.translation[getLang()]; this.note.replaceChildren(h('div.al-big', null, insultTile(i)), h('b.al-r.r-' + i.rarity, null, t('r_' + i.rarity)), h('p.al-tr', null, tr), h('div.al-go', null, h('button.go', { 'data-k': 'replay', onclick: () => this.play(i) }, t('al_replay')), sendBtn('go.alt', t('b_send'), 'send', () => this.d.share.insult(i))), note ? h('p', null, note) : '', h('p.al-m', null, q.n > 1 ? t('al_heard', q.n) : t('al_once'), h('br'), t('al_first', [q.street.charAt(0).toUpperCase() + q.street.slice(1), new Intl.DateTimeFormat(LOCALE[getLang()], { day: 'numeric', month: 'long' }).format(q.t)].filter(Boolean).join(', ')), h('br'), t('a_' + (q.who || 'local')))) }
     else this.note.replaceChildren(h('div.al-big', null, gapTile(i)), h('b.al-r', null, t('al_missing')), h('p.al-tr', null, `${t('r_' + i.rarity)}, ${LANG_NAMES[i.lang]}`), h('p', null, t('h_who', who(i.who).join(', ')) + '. ', t('h_l' + i.level), ' ', ...(i.context ?? []).map(c => t('c_' + c) + ' ')))
   }
   action(a: Action) { if (a === 'answer') { (this.note.querySelector('.go') as HTMLElement)?.click(); return true } return false }

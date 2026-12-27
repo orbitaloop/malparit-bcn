@@ -18,7 +18,7 @@ export interface MissionHud {
   gauge?: { kind: 'paella' | 'shower' | 'patience' | 'petals' | 'gap'; label: L4; v: number; text: string; tx?: number; ty?: number; bad?: boolean }
   steps?: [number, number]; langs?: Lang[]
 }
-export interface Result { def: MissionDef; ok: boolean; reward: number; /** seconds or per cent */ value?: number; isBest: boolean; best?: number }
+export interface Result { def: MissionDef; ok: boolean; reward: number; /** seconds or per cent */ value?: number; isBest: boolean; best?: number; /** the challenge of a friend on this job */ duel?: { won: boolean; target: string } }
 /** tilt of the paella from which it spills */ const SPILL = .5
 const G = 9.81, SPEAK: L4 = { fr: 'Sven', en: 'Sven', es: 'Sven', ca: 'Sven' }
 export class Missions {

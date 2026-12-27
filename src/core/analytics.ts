@@ -39,6 +39,9 @@ const baseProps = (): Record<string, unknown> => {
     const v = params.get(k)
     if (v) p[k] = v.slice(0, 100)
   }
+  // came through the link of a friend
+  const via = params.has('i') ? 'insult' : params.has('d') ? 'challenge' : ''
+  if (via) p.shared = via
   return p
 }
 

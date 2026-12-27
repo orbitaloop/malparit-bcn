@@ -18,18 +18,20 @@ export const curve = (d: number) => .45 * d + .55 * d * d * d
 export const reach = () => Math.max(56, Math.min(84, Math.min(innerWidth, innerHeight) * .16))
 export class Touch {
   readonly root: HTMLElement; /** the message in portrait, over everything */ readonly turn: HTMLElement; on = false; onChange?: (on: boolean) => void
-  private left = h('div.t-left'); private stick = h('i'); private bar = h('div.t-bar', null, this.stick); private gas: HTMLElement; private brake: HTMLElement; private act: HTMLElement; private actIcon = h('i.ico'); private actText = h('b'); private ride: HTMLElement; private tips: HTMLElement[]
+  private left = h('div.t-left'); private stick = h('i'); private bar = h('div.t-bar', null, this.stick); private gas: HTMLElement; private brake: HTMLElement; private act: HTMLElement; private actIcon = h('i.ico'); private actText = h('b'); private ride: HTMLElement; private dare: HTMLElement; private dareText = h('b'); private dareT = 0; private tips: HTMLElement[]
   private id = -1; private x0 = 0; private held = new Map<number, { p: Pedal; y: number; hard: boolean }>(); private edge = 0; /** throttle kept without a finger */ private latch = false
   private what = ''; private helpT = 0; private axis = NaN; private tipT = -1; private done = [0, 0]; private slow = true; private buzzT = 0
   constructor(private game: Game, private score: Score, private mis: Missions, private save: Save, private hud: Hud) {
     const I = game.input, L = this.left, tile = (c: string, ic: string, g: string) => h('div.t-b.' + c, { role: 'button' }, h('div.tile.num.g-' + g, null, h('span.tx.ic', null, icon(ic))))
-    L.append(this.bar); this.gas = tile('t-gas', 'up', 'orange'); this.brake = tile('t-brake', 'brake', 'ink'); const hop = tile('t-hop', 'hop', 'white'), bell = tile('t-bell', 'bell', 'white'); this.act = h('div.t-act', { role: 'button' }, this.actIcon, this.actText)
+    L.append(this.bar); this.gas = tile('t-gas', 'up', 'orange'); this.brake = tile('t-brake', 'brake', 'ink'); const hop = tile('t-hop', 'hop', 'white'), bell = tile('t-bell', 'bell', 'white'); this.act = h('div.t-act', { role: 'button' }, this.actIcon, this.actText); this.dare = h('div.t-act.t-dare', { role: 'button' }, h('i.ico', { html: ICON.speech }), this.dareText)
     const top = (k: string, ic: string) => h('div.t-k', { role: 'button', 'data-k': k }, icon(ic)), map = h('div.t-map', { role: 'button', 'data-k': 'map' }); this.ride = top('k_vehicle', 'bicing'); const cam = top('k_cam', 'camera'), pause = top('pause', 'pause')
     const tip = (c: string) => h('div.t-tip.' + c, null, h('i.ico', { html: ICON.thumb }), h('span')); this.tips = [tip('l'), tip('r')]
-    this.root = h('div.touch', null, L, this.gas, this.brake, hop, bell, this.act, h('div.t-top', null, this.ride, cam, pause), map, this.tips)
+    this.root = h('div.touch', null, L, this.gas, this.brake, hop, bell, this.act, this.dare, h('div.t-top', null, this.ride, cam, pause), map, this.tips)
     this.turn = h('div.t-turn', null, h('i.ico', { html: ICON.phone }), h('b'), canFull ? h('button.go', { onclick: () => { void toggleFull() } }) : null)
     this.steering(); this.pedals(); this.tap(hop, () => I.fire('hop')); this.tap(bell, () => I.fire('bell')); this.tap(this.act, () => I.fire(this.what === 'answer' ? 'answer' : 'interact'))
     this.tap(this.ride, () => { if (this.slow) I.fire('vehicle'); else { kick(this.ride, 'no'); game.ctx.events.emit('ui', { kind: 'refused' }) } }, true); this.tap(cam, () => I.fire('camera'), true); this.tap(pause, () => I.fire('pause'), true); this.tap(map, () => I.fire('map'), true)
+    // the list of friends covers the ride: when the finger leaves, which a browser asks for
+    this.tap(this.dare, () => { const f = hud.dare; if (!f) return; void f().then(s => { if (s) { text(this.dareText, s); this.dareT = 3 } }); if ('share' in navigator) I.fire('pause') }, true)
     // no ghost click after a tap, no swipe back from the border of the screen, no zoom
     this.root.addEventListener('touchstart', e => e.preventDefault(), { passive: false }); game.engine.renderer.domElement.addEventListener('touchstart', e => e.preventDefault(), { passive: false })
     // whatever happened to the events, no finger on the screen means nothing pressed
@@ -91,6 +93,7 @@ export class Touch {
     // one button for whatever can be answered now: a job, another try, an insult
     const w = this.mis.offer && !this.mis.run ? 'accept' : this.hud.result && !this.mis.run ? 'again' : this.score.answerable && p.state === 'ride' ? 'answer' : ''
     if (w !== this.what) { this.what = w; cls(this.act, 'on', !!w); if (w) { this.actIcon.innerHTML = ICON[w === 'answer' ? 'speech' : w === 'again' ? 'uturn' : 'flag']; text(this.actText, t(w)); kick(this.act, 'pop') } }
+    if (this.dareT > 0) this.dareT -= dt; const d = !!this.hud.dare || this.dareT > 0; cls(this.dare, 'on', d); if (d && this.dareT <= 0) text(this.dareText, t('b_dare'))
     const slow = p.state === 'ride' && Math.abs(p.speed) < 6; if (slow !== this.slow) { this.slow = slow; cls(this.ride, 'dim', !slow) }
   }
 }

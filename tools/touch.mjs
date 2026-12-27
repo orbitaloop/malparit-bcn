@@ -38,7 +38,7 @@ try {
     at: css => p.evaluate(s => { const e = [...document.querySelectorAll(s)].find(q => q.getClientRects().length && getComputedStyle(q).visibility !== 'hidden'); if (!e) return null; const r = e.getBoundingClientRect(); return { x: r.x + r.width / 2, y: r.y + r.height / 2, w: r.width, h: r.height } }, css),
     async press(css, ms) { const q = await T.at(css); if (!q) { T.check('visible ' + css, false); return false } await T.tap(q.x, q.y, ms); return true },
     async hold(css, id) { const q = await T.at(css); if (!q) { T.check('visible ' + css, false); return null } await T.down(id, q.x, q.y); return q },
-    async shot(n) { const f = `${out}-${n}.png`; mkdirSync(dirname(f), { recursive: true }); /* headless Chrome sometimes never answers here: the test goes on without the picture */ await Promise.race([p.screenshot({ path: f }).catch(() => {}), wait(10000).then(() => console.log('no picture of ' + n))]); return f },
+    async shot(n) { const f = `${out}-${n}.png`; mkdirSync(dirname(f), { recursive: true }); /* headless Chrome sometimes never answers here: the test goes on without the picture */ let done = false; await Promise.race([p.screenshot({ path: f }).catch(() => {}).then(() => { done = true }), wait(10000).then(() => { if (!done) console.log('no picture of ' + n) })]); return f },
     audit: (o = {}) => p.evaluate(AUDIT, o), check(n, ok, d = '') { if (!ok) bad++; console.log(ok ? 'ok  ' : 'FAIL', n, typeof d === 'string' ? d : JSON.stringify(d)) },
   }
   const ins = opt('insets', ''); if (ins) await T.insets(...ins.split(',').map(Number))

@@ -14,17 +14,19 @@ import { Markers } from './markers'
 import type { Dot } from './minimap'
 import { Nav } from './nav'
 import { PAINTS } from './paints'
+import { RadioPick } from './radiopick'
 import { Screens } from './screens'
+import { Share } from './share'
 import { sounds } from './sounds'
 import { Touch } from './touch'
 export interface Ui extends GameSystem { save: Save; score: Score; missions: Missions; nav: Nav; hud: Hud; bubbles: Bubbles; screens: Screens; markers: Markers; touch: Touch; cost: number }
 export async function create(game: Game): Promise<GameSystem> {
   const root = document.getElementById('ui')!, ev = game.ctx.events, I = game.input; setLang(game.settings.lang); await Promise.all(['700 20px Placa', '400 20px Rajola', '400 20px Retol', '500 20px Avis', '600 20px AvisC'].map(f => document.fonts.load(f, 'aé!').catch(() => [])))
-  const save = new Save(), score = new Score(game, save), mis = new Missions(game, save, score), nav = new Nav(game, mis.net), tiles = new MapTiles(game.ground), hud = new Hud(game, save, score, mis, nav, tiles), bubbles = new Bubbles(game), markers = new Markers(game, mis), touch = new Touch(game, score, mis, save, hud), screens = new Screens({ game, save, score, mis, nav, tiles, hud, bubbles })
-  add(root, [bubbles.root, hud.root, touch.root, screens.root, touch.turn]); bubbles.measure = () => touch.on ? hud.room() : null; hud.onNew = (id, r, n) => bubbles.fresh(id, r, [t('new_insult'), t('r_' + r), n]); touch.onChange = on => { hud.touch = on; bubbles.clear(); hud.relang() }; if (matchMedia('(pointer:coarse)').matches) touch.force(true)
+  const save = new Save(), score = new Score(game, save), mis = new Missions(game, save, score), nav = new Nav(game, mis.net), tiles = new MapTiles(game.ground), hud = new Hud(game, save, score, mis, nav, tiles), bubbles = new Bubbles(game), markers = new Markers(game, mis), touch = new Touch(game, score, mis, save, hud), share = new Share(save, score, mis), dial = new RadioPick(game), screens = new Screens({ game, save, score, mis, nav, tiles, hud, bubbles, share }); hud.share = share; share.onWon = (_, e) => hud.showRun(e)
+  add(root, [bubbles.root, hud.root, touch.root, dial.root, screens.root, touch.turn]); bubbles.measure = () => touch.on ? hud.room() : null; hud.onNew = (id, r, n) => bubbles.fresh(id, r, [t('new_insult'), t('r_' + r), n]); touch.onChange = on => { hud.touch = on; bubbles.clear(); hud.relang() }; if (matchMedia('(pointer:coarse)').matches) touch.force(true)
   hud.resize(); const calm = () => root.classList.toggle('calmui', game.settings.reducedMotion); calm()
   // ---- settings go through the game, the interface follows
-  const set = game.setSettings.bind(game); game.setSettings = s => { set(s); if (s.lang) setLang(s.lang); calm() }; onLang(() => { hud.relang(); screens.relang(); touch.relang(); bubbles.clear() })
+  const set = game.setSettings.bind(game); game.setSettings = s => { set(s); if (s.lang) setLang(s.lang); calm() }; onLang(() => { hud.relang(); screens.relang(); touch.relang(); dial.draw(); bubbles.clear() })
   // ---- paint bought for each bike
   const paint = () => { const p = PAINTS.find(q => q.id === save.data.paint[game.player.kind]); if (p) game.bike.setColor(p.a, p.b) }; ev.on('vehicle', e => { paint(); if (e.kind !== save.data.vehicle && !mis.run) { save.data.vehicle = e.kind; save.touch() } }); screens.repaint = paint
   // ---- missions
@@ -48,7 +50,7 @@ export async function create(game: Game): Promise<GameSystem> {
       const c0 = performance.now(); if (game.settings.invertY && game.mode === 'play') I.lookY = -I.lookY; if (game.mode !== was) { if (game.mode === 'play' && was !== 'pause') hints(); was = game.mode } if (busy && ++dt0 % 2 === 0) busy = !tiles.step(3)
       score.update(dt); mis.update(dt); if (game.mode === 'play') nav.update(dt)
       if ((dotT -= dt) < 0) { dotT = .15; dots.length = 0; const p = game.player.pos; if (!mis.run) for (const d of mis.defs) { const s = mis.startAt.get(d.id)!; if (s.ok && Math.hypot(s.x - p.x, s.z - p.z) < 420) dots.push({ x: s.x, z: s.z, kind: 'job' }) } for (const q of mis.places) if (save.data.places[q.id] && Math.hypot(q.x - p.x, q.z - p.z) < 260) dots.push({ x: q.x, z: q.z, kind: 'place' }); const cops = (game as any).life?.police?.units; if (cops) for (const u of cops) { const q = u.pos ?? u.body ?? u; if (q) dots.push({ x: q.x, z: q.z, kind: 'cop' }) } if (mis.mark) dots.push({ x: mis.mark.x, z: mis.mark.z, kind: 'mark' }); if (nav.target?.by === 'user') dots.push({ x: nav.target.x, z: nav.target.z, kind: 'way' }) }
-      hud.update(dt); touch.update(dt); spent = performance.now() - c0
+      hud.update(dt); touch.update(dt); dial.update(dt); spent = performance.now() - c0
     },
     lateUpdate(dt) { const c0 = performance.now(); bubbles.update(dt); markers.update(game.ctx.t); ui.cost += (spent + performance.now() - c0 - ui.cost) * .05 },
   }

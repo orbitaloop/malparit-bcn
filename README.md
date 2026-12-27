@@ -48,6 +48,10 @@ It was developed and tested in Chrome on an Apple Silicon Mac. It also runs in F
 | `G` | answer an insult | `Backspace` | get back on the road |
 | `F` | take a job | `Esc` | pause |
 
+The radio also has a button above the small map (next to it on a phone): it lists the three stations.
+
+Players can send each other an insult (from the album), a challenge (after a job) or the bill of their ride (pause menu). Everything is in the link: no account, no name, no server.
+
 Gamepad support is written but nobody has tested it yet. The police want a word with you: stay out of their sight, or change vehicle while they are not looking. The settings offer three police forces: easy-going, normal and relentless.
 
 ## What is real and what is not

@@ -89,3 +89,11 @@
 
 /* photo */
 .is-touch .ph-bar { bottom: var(--ph-b); padding: .4em; gap: .4em } #ui.is-touch .shoot { min-height: var(--ph-k); padding: .2em 1em } .is-touch .shoot b { font-size: 1.5em; white-space: nowrap } .is-touch .ph-help { top: var(--ph-t); bottom: auto !important; font-size: 1.05em; white-space: nowrap } .is-touch .ph-msg { top: calc(var(--ph-t) + 3em) } .is-touch .ph-card { border-width: 4.5dvh; border-bottom-width: 13dvh } .is-touch .card .ph-bar { bottom: calc(13dvh + .6em) } .is-touch .card .ph-help { top: calc(4.5dvh + .5em) }
+
+/* radio: under the speed, next to the plan. The finger gets 44 points, the eye less. The list opens in the top strip */
+.is-touch .rpick { left: calc(var(--ph-l) + 9.5em); top: calc(var(--ph-t) + 6.9em); bottom: auto } .is-touch .rp-b { width: 4.6em; height: 2.2em; padding: 0; justify-content: center; gap: .3em; touch-action: none } .is-touch .rp-b::after { content: ''; position: absolute; inset: calc((2.2em - var(--ph-k)) / 2) 0 } .is-touch .rp-b .ico { font-size: 1.2em } .is-touch .rp-b b { font-size: max(11px, .92em); overflow: hidden } .is-touch .mute .rp-b b { display: none } #ui.is-touch .rp-b kbd { display: none }
+.is-touch .rp-list { left: 5.2em; top: -6.9em; bottom: auto; width: 21em; touch-action: none; box-shadow: 0 .16em .3em #0006 } .is-touch .rp-r { min-height: var(--ph-k); padding: .15em .7em .1em }
+
+/* what a friend sent, and the button that sends */
+.is-touch .t-dare { bottom: calc(var(--ph-pb) + 13.4em); background: var(--ink); --cut: var(--ink); box-shadow: none } .is-touch .t-dare.dn { background: var(--acc) } .is-touch .t-dare b { font-size: 1.35em } .is-touch .r-duel { margin-top: .3em; font-size: 1.15em }
+.is-touch .gift-s { padding: var(--ph-t) var(--ph-r) var(--ph-b) var(--ph-l) } .is-touch .gf { width: 46em; max-width: 100%; max-height: 100%; overflow: auto; touch-action: pan-y; scrollbar-width: none } .is-touch .gf .head { padding: .7em 2em .45em; flex: none } .is-touch .gf .head b { font-size: 1.4em } .is-touch .gf-in { grid-template-columns: 10em 1fr; gap: .7em 1.4em; padding: 1.7em 1.2em .9em } .is-touch .gf-tx > b { font-size: 1.6em } .is-touch .gf-tx em { font-size: 2.4em } .is-touch .gf-tx p { font-size: 1.06em; line-height: 1.22; margin-top: .3em !important } #ui.is-touch .gf-tx .go { margin-top: .5em }

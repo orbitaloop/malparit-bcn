@@ -11,24 +11,26 @@ import { cls, h, icon } from './dom'
 import type { Hud } from './hud'
 import type { MapTiles } from './maptiles'
 import { MapScreen } from './mapscreen'
+import { Gift } from './giftscreen'
 import { Controls, Credits, Pause, SettingsScreen } from './menus'
 import type { Nav } from './nav'
 import { Photo } from './photo'
+import type { Share } from './share'
 import { Title } from './titlescreen'
-export type Name = 'title' | 'pause' | 'settings' | 'controls' | 'credits' | 'map' | 'album' | 'photo'
-export interface Deps { game: Game; save: Save; score: Score; mis: Missions; nav: Nav; tiles: MapTiles; hud: Hud; bubbles: Bubbles; ui?: Screens }
+export type Name = 'title' | 'pause' | 'settings' | 'controls' | 'credits' | 'map' | 'album' | 'photo' | 'gift'
+export interface Deps { game: Game; save: Save; score: Score; mis: Missions; nav: Nav; tiles: MapTiles; hud: Hud; bubbles: Bubbles; share: Share; ui?: Screens }
 export interface Screen { el: HTMLElement; /** what is behind: 'dark' = the game under a veil, 'clear' = the game as it is, 'full' = nothing visible */ veil: 'dark' | 'clear' | 'full'; enter(arg?: any): void; leave?(): void; action?(a: Action): boolean; frame?(dt: number): void }
 const pad = () => navigator.getGamepads?.().find(g => g && g.connected && g.mapping === 'standard') ?? null, PADMENU: [number, Action, Action][] = [[0, 'hop', 'confirm'], [1, 'interact', 'back'], [14, 'radio', 'left'], [15, 'album', 'right'], [12, 'up', 'up'], [13, 'down', 'down']]
 export class Screens {
   readonly root = h('div.screens'); private set: Record<Name, Screen>; private stack: { n: Name; arg?: any }[] = []; private raf = 0; private last = 0; private foc: HTMLElement | null = null; private shutter = h('div.shutter', null, h('div.sh-in')); repaint: () => void = () => { }; /** the ride starts */ onRide?: () => void
   constructor(readonly d: Deps) {
-    d.ui = this; this.set = { title: new Title(d), pause: new Pause(d), settings: new SettingsScreen(d), controls: new Controls(d), credits: new Credits(d), map: new MapScreen(d), album: new Album(d), photo: new Photo(d) }
+    d.ui = this; this.set = { title: new Title(d), pause: new Pause(d), settings: new SettingsScreen(d), controls: new Controls(d), credits: new Credits(d), map: new MapScreen(d), album: new Album(d), photo: new Photo(d), gift: new Gift(d) }
     for (const k in this.set) { const s = this.set[k as Name]; s.el.classList.add('screen', k + '-s', 'v-' + s.veil); this.root.append(s.el) } this.root.append(this.shutter)
     this.root.addEventListener('pointerover', e => { const b = (e.target as HTMLElement).closest?.('button'); if (b && e.pointerType === 'mouse') this.focus(b as HTMLElement, false) }); this.root.addEventListener('click', e => { if ((e.target as HTMLElement).closest('button')) (document.activeElement as HTMLElement)?.blur?.() })
     this.root.addEventListener('contextmenu', e => e.preventDefault())
   }
   get cur(): Name | null { return this.stack.at(-1)?.n ?? null }
-  begin() { if (this.d.game.mode !== 'play' && !new URLSearchParams(location.search).has('play')) this.open('title') }
+  begin() { if (this.d.game.mode !== 'play' && !new URLSearchParams(location.search).has('play')) { this.open('title'); if (this.d.share.gift || this.d.share.duel) this.open('gift') } }
   sound(kind: 'move' | 'ok' | 'back' | 'open' | 'close' | 'shutter' | 'flip' | 'refused' | 'cash' | 'tick') { this.d.game.ctx.events.emit('ui', { kind }) }
   open(n: Name, arg?: any) { const g = this.d.game, c = this.cur; if (c === n) return; if (c) this.hide(c); else if (g.mode === 'play') g.pause(true); this.stack.push({ n, arg }); this.show(n, arg); if (n !== 'title') this.sound('open') }
   /** the ride's own display sleeps while a screen is open (the systems do not run in pause) */

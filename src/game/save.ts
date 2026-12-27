@@ -7,7 +7,7 @@ export interface SaveData {
   v: number; money: number; insults: Record<string, HeardInsult>; places: Record<string, number>; missions: Record<string, MissionRecord>
   /** best descent: positions every .2 s, decimetres [x, z, yaw*100 ...] */ ghost?: { time: number; route: string; p: number[] }
   stats: { metres: number; falls: number; peds: number; near: number; fines: number; answers: number; bestCombo: number }
-  vehicle: string; camera?: string; paint: Record<string, string>; owned: string[]; /** first ride hints already shown */ hints: string[]
+  vehicle: string; camera?: string; paint: Record<string, string>; owned: string[]; /** first ride hints already shown */ hints: string[]; /** last day the bar tipped somebody who shared */ tipped?: string
 }
 const fresh = (): SaveData => ({ v: SAVE_VERSION, money: 20, insults: {}, places: {}, missions: {}, stats: { metres: 0, falls: 0, peds: 0, near: 0, fines: 0, answers: 0, bestCombo: 0 }, vehicle: 'bici', paint: {}, owned: [], hints: [] })
 /** one entry per old version: receives the data of version k, returns version k + 1 */
