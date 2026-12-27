@@ -18,7 +18,10 @@ export const QUALITY: Record<Quality, QualityDef> = {
 }
 /** Pixels per point on a phone: its screen has three, and with fewer than two each one shows as a square. A slow phone goes down to FLOOR of it (pace.ts).
  *  PHONE_MSAA: edges are smoothed even in 'low', half of it with the contact shadows, which double the buffers. PHONE_PX: a tablet has four times the pixels of a phone, not four times the memory */
-const PHONE_DPR = 2, PHONE_MSAA = 4, PHONE_PX = 2.2e6, FLOOR = LITE ? .7 : .6
+const PHONE_DPR = 2, PHONE_MSAA = 4, PHONE_PX = 2.2e6, FLOOR = .7
+/** A computer never draws fewer than DESK_DPR pixels per point (or .85 of an ordinary screen): on a Mac saving its battery the game went down to 777x442 for the whole window, all squares.
+ *  A slow computer gives up distance and details (ease.ts) and some speed, not the sharpness. Phones keep their own floor */
+const DESK_DPR = 1, deskFloor = (dpr: number) => Math.min(.85, DESK_DPR / Math.min(dpr, devicePixelRatio))
 /** Wet street: the picture of the frame before, seen in the ground. The distance of what is mirrored is not known, so the ray is read at nine distances, shifted from pixel to pixel: the lights
  *  become long soft streaks, as on real wet asphalt, and the puddles, smoother, keep the shapes. No depth buffer needed, so phones have it too. */
 const MIRROR = /* glsl */`
@@ -78,7 +81,7 @@ export class Engine {
     r.shadowMap.enabled = true; r.shadowMap.type = THREE.PCFShadowMap; r.toneMapping = THREE.NoToneMapping; r.info.autoReset = false
     this.camera = new THREE.PerspectiveCamera(62, innerWidth / innerHeight, 0.12, 14000)
     this.sky = new SkySystem(r, this.scene); const { uNight, ...fog } = this.sky.fog; this.globals = { ...fog, uMpNight: uNight, uLampMap: { value: blank() }, uLampBox: { value: new THREE.Vector4(0, 0, 1, 1) }, uMpTime: { value: 0 }, uMpBounce: { value: new THREE.Vector3() }, uMpWet: { value: 0 }, tMpMirror: { value: blank() }, uMpWas: { value: new THREE.Matrix4() } }
-    let k = 1; try { k = +(localStorage.getItem('mp.sharp') ?? 1) || 1; localStorage.removeItem('mp.scale') } catch { /* private window */ } this.pace = new Pace(FLOOR, k); let l = 0; try { l = +(new URLSearchParams(location.search).get('ease') ?? localStorage.getItem('mp.ease') ?? 0) || 0 } catch { /* private window */ } this.easer = new Ease(l); EASE.level = this.easer.level; document.addEventListener('visibilitychange', () => { this.pace.pause(2); this.easer.pause(2) })
+    let k = 1; try { k = +(localStorage.getItem('mp.sharp') ?? 1) || 1; localStorage.removeItem('mp.scale') } catch { /* private window */ } this.pace = LITE ? new Pace(FLOOR, k) : new Pace(deskFloor(this.q.dpr), k, deskFloor(this.q.dpr)); let l = 0; try { l = +(new URLSearchParams(location.search).get('ease') ?? localStorage.getItem('mp.ease') ?? 0) || 0 } catch { /* private window */ } this.easer = new Ease(l); EASE.level = this.easer.level; document.addEventListener('visibilitychange', () => { this.pace.pause(2); this.easer.pause(2) })
     r.domElement.addEventListener('webglcontextlost', () => { try { localStorage.setItem('mp.sharp', String(FLOOR)); localStorage.setItem('mp.ease', '2') } catch { /* private window */ } }) // perhaps too much memory: the next try asks for less
     this.build(); this.relax(); this.setHour(19.2); addEventListener('resize', () => this.resize()); this.resize()
   }
@@ -97,7 +100,7 @@ export class Engine {
   setQuality(k: Quality) { this.quality = k; this.pace.reset(); this.q = QUALITY[k]; const m = [...this.lits]; this.build(); this.relax(); this.lits.clear(); for (const x of m) { delete x.userData.mpLit; x.onBeforeCompile = x.userData.mpPrev; this.lit(x); x.needsUpdate = true } this.setHour(this.sky.hour); this.resize() }
   /** applies the step of ease.ts to what belongs to the engine. No shader changes here */
   private relax() {
-    const e = EASE.level; this.csm.maxFar = this.q.shadowFar * ease(1, 1, .75, .6); this.pace.floor = ease(FLOOR, FLOOR, FLOOR - .12, FLOOR - .2); this.composer.multisampling = Math.min(this.msaa, ease(8, 8, 2)); if (this.ao) this.ao.enabled = e < 1
+    const e = EASE.level; this.csm.maxFar = this.q.shadowFar * ease(1, 1, .75, .6); if (LITE) this.pace.floor = ease(FLOOR, FLOOR, FLOOR - .12, FLOOR - .2); else this.pace.floor = this.pace.least = deskFloor(this.q.dpr); this.composer.multisampling = Math.min(this.msaa, LITE ? ease(8, 8, 2) : 8); if (this.ao) this.ao.enabled = e < 1
     this.rays.enabled = e < 2; if (e > 1) this.grade.uniforms.get('uRay')!.value = 0
   }
   private msaa = 0

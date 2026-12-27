@@ -25,7 +25,7 @@ The browser tests go through `tools/shot.mjs`, which starts Chrome with the real
 | `node --no-warnings tools/audio_names.mjs` | every sound used in the code exists, every line has a voice |
 | `node tools/radio-late.mjs "<address>/?play=1&notrack"` | the radio plays even when the voices arrive late |
 
-Sharpness: `src/core/pace.ts` lowers the resolution of a slow game and brings it back. `node tools/pace-test.mjs` plays it against made-up phones (slow, capped at 30 pictures a second, 50 to 120 Hz) in a second: run it after any change there.
+Sharpness: `src/core/pace.ts` lowers the resolution of a slow game and brings it back. `node tools/pace-test.mjs` plays it against made-up phones (slow, capped at 30 pictures a second, 50 to 120 Hz) in a second: run it after any change there. A computer never goes under 1 pixel per point (`DESK_DPR` in `src/core/engine.ts`): a slow one gives up details and speed, not sharpness.
 
 Slow devices: a lower resolution only helps the graphics chip, so `src/core/ease.ts` also gives things up in three steps (distance of the shadows, details, trees and people, then the reflections) and takes them back when there is room. A module asks `ease(a, b, c)` for the value of the present step. The step is remembered for the next visit. The same test covers it.
 

@@ -28,14 +28,14 @@ play('fine, then hot after two minutes', { cost: (k, t) => t < 120 ? 4 + 6 * k *
 play('a remembered value that is not a number', { cost: gpu(4, 6), start: NaN }, r => r.end === 1)
 /* Both together, as in engine.ts: work(scale, level, t) = ms. what each level leaves of the work of the processor (or of the triangles) is about what was measured */
 const LEFT = [1, .82, .62, .48], FLOORS = [.7, .7, .58, .5]
-function both(name, { work, hz = 60, cap = () => 999, start = 0, secs = 400 }, ok) {
-  const p = new Pace(.7, 1), e = new Ease(start); p.floor = FLOORS[e.level]; let t = 0, changes = 0, late = 0, time = 0, n = 0, lv = 0, sc = 0
+function both(name, { work, hz = 60, cap = () => 999, start = 0, secs = 400, desk = 0 }, ok) {
+  const p = desk ? new Pace(desk, .4, desk) : new Pace(.7, 1), e = new Ease(start), floor = () => desk || FLOORS[e.level]; p.floor = floor(); let low = 1, t = 0, changes = 0, late = 0, time = 0, n = 0, lv = 0, sc = 0
   while (t < secs) {
     const w = work(p.scale, e.level, t) * (.93 + .14 * rnd()) / 1000 + (rnd() < .004 ? .12 : 0), dt = Math.max(1 / Math.min(hz, cap(t)), Math.ceil(w * hz - 1e-6) / hz); t += dt; let c = false
-    if (e.step(dt, p)) { c = true; p.floor = FLOORS[e.level]; p.pause() } else if (!e.trying && p.step(dt)) c = true
-    if (c) { changes++; if (t > secs / 2) late++ } if (t > secs / 2) { time += dt; n++; lv += e.level * dt; sc += p.scale * dt }
+    if (e.step(dt, p)) { c = true; p.floor = floor(); p.pause() } else if (!e.trying && p.step(dt)) c = true
+    low = Math.min(low, p.scale); if (c) { changes++; if (t > secs / 2) late++ } if (t > secs / 2) { time += dt; n++; lv += e.level * dt; sc += p.scale * dt }
   }
-  const r = { fps: Math.round(n / time), level: +(lv / time).toFixed(2), scale: +(sc / time).toFixed(2), changes, late }, good = ok(r); if (!good) bad++; console.log(good ? 'ok ' : 'BAD', 'both:', name, JSON.stringify(r))
+  const r = { fps: Math.round(n / time), level: +(lv / time).toFixed(2), scale: +(sc / time).toFixed(2), low: +low.toFixed(2), changes, late }, good = ok(r); if (!good) bad++; console.log(good ? 'ok ' : 'BAD', 'both:', name, JSON.stringify(r))
 }
 /** what depends on the triangles or the processor, and what depends on the pixels */
 const mix = (tri, pix) => (k, l) => tri * LEFT[l] + pix * k * k
@@ -53,4 +53,8 @@ both('triangles and pixels, neither is enough alone', { work: mix(18, 10) }, r =
 both('graphics only', { work: mix(5, 24) }, r => r.fps >= 50 && r.scale < .95)
 both('hot after two minutes', { work: (k, l, t) => mix(...(t < 120 ? [8, 5] : [18, 10]))(k, l) }, r => r.fps >= 48 && r.level > 0)
 both('busy at the start, then fine', { work: (k, l, t) => mix(...(t < 25 ? [30, 10] : [7, 4]))(k, l), secs: 900 }, r => r.level < .4 && r.scale > .9)
+// a computer (desk = its floor; the battery one is a MacBook Air M3 in low power mode, measured 2026-12-27): never under the floor, even with a low value remembered from before, and it comes back when it is plugged in
+both('computer saving its battery', { work: mix(35, 29), desk: .74 }, r => r.low >= .74 && r.fps >= 24)
+both('computer much too slow', { work: mix(70, 60), desk: .74 }, r => r.low >= .74)
+both('computer plugged in again', { work: mix(8, 5), start: 3, secs: 900, desk: .74 }, r => r.low >= .74 && r.level < .2 && r.scale > .95)
 process.exit(bad ? 1 : 0)
