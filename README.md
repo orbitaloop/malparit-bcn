@@ -50,6 +50,8 @@ It was developed and tested in Chrome on an Apple Silicon Mac. It also runs in F
 
 The radio also has a button above the small map (next to it on a phone): it lists the three stations.
 
+Every day there is one challenge, the same for everybody: same job, same vehicle, same hour, three tries.
+
 Players can send each other an insult (from the album), a challenge (after a job) or the bill of their ride (pause menu). Everything is in the link: no account, no name, no server.
 
 Gamepad support is written but nobody has tested it yet. The police want a word with you: stay out of their sight, or change vehicle while they are not looking. The settings offer three police forces: easy-going, normal and relentless.

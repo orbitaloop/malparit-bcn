@@ -1,6 +1,7 @@
 /** The insult collection (the player completes it like a sticker album) and every other spoken line of the street.
  *  Pure data plus the picking logic, no import, so that pipeline/voices.py can read it through Node.
- *  Adding or changing a line: edit here, then run `.venv/bin/python pipeline/voices.py` (only changed lines are rendered). */
+ *  Adding or changing a line: edit here, then run `.venv/bin/python pipeline/voices.py` (only changed lines are rendered)
+ *  and, for the picture of its link, `node tools/insult-cards.mjs <id>`. */
 import { NOTES } from './insult-notes.ts'
 export type Lang = 'ca' | 'es' | 'fr' | 'en' | 'de' | 'it'
 export type UiLang = 'fr' | 'en' | 'es' | 'ca'

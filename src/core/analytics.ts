@@ -40,7 +40,7 @@ const baseProps = (): Record<string, unknown> => {
     if (v) p[k] = v.slice(0, 100)
   }
   // came through the link of a friend
-  const via = params.has('i') ? 'insult' : params.has('d') ? 'challenge' : ''
+  const via = params.has('i') ? 'insult' : params.has('d') ? 'challenge' : params.has('j') ? 'daily' : ''
   if (via) p.shared = via
   return p
 }

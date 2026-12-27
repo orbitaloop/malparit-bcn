@@ -2,6 +2,7 @@
 import type { Game } from './game'
 import type { L4 } from './api'
 import type { BikeKind } from '../vehicles/bikes'
+import type { Day } from './day'
 import type { Save } from './save'
 import { pct } from '../ui/i18n'
 import type { Score } from './score'
@@ -18,7 +19,7 @@ export interface MissionHud {
   gauge?: { kind: 'paella' | 'shower' | 'patience' | 'petals' | 'gap'; label: L4; v: number; text: string; tx?: number; ty?: number; bad?: boolean }
   steps?: [number, number]; langs?: Lang[]
 }
-export interface Result { def: MissionDef; ok: boolean; reward: number; /** seconds or per cent */ value?: number; isBest: boolean; best?: number; /** the challenge of a friend on this job */ duel?: { won: boolean; target: string } }
+export interface Result { def: MissionDef; ok: boolean; reward: number; /** how long it took */ secs: number; /** seconds or per cent */ value?: number; isBest: boolean; best?: number; /** the challenge of a friend on this job */ duel?: { won: boolean; target: string }; /** it was the daily challenge */ day?: { name: string; line: string; won: boolean; send: (() => Promise<string>) | null } }
 /** tilt of the paella from which it spills */ const SPILL = .5
 const G = 9.81, SPEAK: L4 = { fr: 'Sven', en: 'Sven', es: 'Sven', ca: 'Sven' }
 export class Missions {
@@ -47,10 +48,10 @@ export class Missions {
   dist(a: { x: number; z: number }, b: { x: number; z: number }) { const r = this.net.route(a.x, a.z, b.x, b.z); let L = 0; for (let k = 0; k + 3 < r.length; k += 2) L += Math.hypot(r[k + 2] - r[k], r[k + 3] - r[k + 1]); return L }
   length(id: string) { let a = this.startAt.get(id)!, L = 0; for (const p of this.stopAt.get(id)!) { L += this.dist(a, p); a = p } return L }
   // ---- life of a mission
-  start(id: string, teleport = false) {
+  start(id: string, teleport = false, /** daily challenge: lends its vehicle, sets its hour */ day?: Day) {
     const d = MISSIONS.find(m => m.id === id); if (!d || id === 'tour' && this.toured()) return false; if (this.run) this.finish(false, true); const g = this.game, s = this.startAt.get(id)!; if (g.player.state !== 'ride' && !teleport) return false
     // the vehicle of a job is lent: the next job that brings none gives the player his own back, unless he changed in between
-    this.run = d; g.lockVehicle = !!d.vehicle; if (d.vehicle && g.player.kind !== d.vehicle) { if (g.player.kind !== this.lent) this.own = g.player.kind; this.lent = d.vehicle; g.setVehicle(d.vehicle) } else if (!d.vehicle && this.own && g.player.kind === this.lent) { g.setVehicle(this.own); this.own = this.lent = null } if (d.vehicle) { /* it came with the job */ } else if (id === 'thief' && g.player.kind === 'cargo') g.setVehicle('ebike'); if (d.load) g.setLoad(d.load)
+    const lend = d.vehicle ?? day?.vehicle; if (day) g.hour = day.hour; this.run = d; g.lockVehicle = !!lend; if (lend && g.player.kind !== lend) { if (g.player.kind !== this.lent) this.own = g.player.kind; this.lent = lend; g.setVehicle(lend) } else if (!lend && this.own && g.player.kind === this.lent) { g.setVehicle(this.own); this.own = this.lent = null } if (lend) { /* it came with the job */ } else if (id === 'thief' && g.player.kind === 'cargo') g.setVehicle('ebike'); if (d.load) g.setLoad(d.load)
     if (teleport) { const f = this.stopAt.get(id)![0]; let yaw = s.yaw; if (f) { const r = this.net.route(s.x, s.z, f.x, f.z); for (let k = 2; k < r.length; k += 2) if (Math.hypot(r[k] - s.x, r[k + 1] - s.z) > 6) { yaw = Math.atan2(r[k] - s.x, r[k + 1] - s.z); break } } g.teleport(s.x, s.z, yaw) }
     this.run = d; this.step = 0; this.t = 0; this.limit = 0; this.knockT = -9; this.lv = 1; this.tx = this.ty = this.vx = this.vy = 0; this.heard.clear(); this.shown.clear(); this.gps = id !== 'tourist'; this.sayT = 6; this.sayN = Math.floor(Math.random() * SVEN.length); this.offer = null; this.rang = 99; this.stood = 0; this.lastV = g.player.speed; this.route = `${Math.round(s.x)},${Math.round(s.z)}`; this.save.data.missions[id] ??= { wins: 0, tries: 0 }; this.save.data.missions[id].tries++; this.save.touch()
     const L = d.stops.length && id !== 'thief' ? this.dist(g.player.pos, this.stopAt.get(id)![0]) + this.length(id) - this.dist(s, this.stopAt.get(id)![0]) : 0
@@ -61,7 +62,8 @@ export class Missions {
   }
   /** the grand tour is paid once: when every sight is found there is nothing left to ride */
   private toured() { return !!this.save.data.missions.tour?.wins && this.places.every(p => this.save.data.places[p.id]) }
-  restart() { const id = this.run?.id ?? this.last; if (id) { this.run = null; this.clean(); this.start(id, true) } } last = ''
+  /** the daily challenge takes its own restart */ again?: () => boolean
+  restart() { if (this.again?.()) return; const id = this.run?.id ?? this.last; if (id) { this.run = null; this.clean(); this.start(id, true) } } last = ''
   abandon() { if (this.run) this.finish(false, true) }
   private aim() {
     const d = this.run!, st = this.stopAt.get(d.id)!, g = this.game; this.legT = 0; this.hot = 0; this.stood = 0; this.rang = 99; let m: Mark | null = null
@@ -79,7 +81,7 @@ export class Missions {
     const d = this.run!; this.run = null; this.last = d.id; this.dismissed = d.id; const r = this.save.data.missions[d.id] ??= { wins: 0, tries: 0 }; let q = 1, v: number | undefined
     if (d.record === 'percent') { v = Math.round(this.lv * 100); q = .35 + .65 * this.lv } else if (d.record === 'time') { v = Math.round(this.t * 10) / 10; q = this.limit ? .6 + .4 * Math.min(1, Math.max(0, (this.limit - this.t) / this.limit) * 2.5) : 1 }
     const isBest = ok && v !== undefined && (r.best === undefined || (d.record === 'time' ? v < r.best : v > r.best)); if (isBest) r.best = v; if (ok) r.wins++; if (d.id === 'descent' && ok && isBest) this.ghost.keep(this.t)
-    const reward = ok ? Math.round(d.pay * q * 2) / 2 : 0; if (reward) this.score.pay(reward, 'mission'); this.save.touch(); this.clean(); this.game.ctx.events.emit('missionEnd', { id: d.id, ok, reward }); if (!silent) this.onEnd?.({ def: d, ok, reward, value: v, isBest, best: r.best })
+    const reward = ok ? Math.round(d.pay * q * 2) / 2 : 0; if (reward) this.score.pay(reward, 'mission'); this.save.touch(); this.clean(); this.game.ctx.events.emit('missionEnd', { id: d.id, ok, reward }); if (!silent) this.onEnd?.({ def: d, ok, reward, secs: Math.round(this.t * 10) / 10, value: v, isBest, best: r.best })
   }
   /** F on a marker */
   accept() { if (this.offer && !this.run) return this.start(this.offer.id); return false }

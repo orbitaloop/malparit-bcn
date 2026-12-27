@@ -1,0 +1,14 @@
+/* phone: the challenge of the day from the pause, three tries (won, left, won better), the result sent with a fake share sheet, nothing left */
+export default async T => {
+  await T.ev(() => { window.__sent = []; navigator.share = async d => { window.__sent.push(d) }; game.ui.save.data.daily = undefined; game.ui.save.data.tipped = new Date().toDateString(); game.ui.screens.open('pause') }); await T.wait(500)
+  const D = 'game.ui.screens.d.daily', st = () => T.ev(D => { const d = eval(D), m = game.ui.missions; return { run: m.run?.id, want: d.day, tries: d.tries, left: d.left, kind: game.player.kind, need: d.job.vehicle ?? d.day.vehicle, hour: game.hour, mode: game.mode, money: game.ui.save.data.money, streak: d.streak, grid: d.grid } }, D), end = (secs, ok = true) => T.ev((s, ok) => { const m = game.ui.missions; m.t = s; m.lv = .8 - s / 1000; m.finish(ok) }, secs, ok)
+  await T.press('.pause-s [data-k=d_title]'); await T.wait(500); await T.press('.daily-s [data-k=go]'); await T.wait(900); let q = await st()
+  T.check('starts, lends the vehicle, sets the hour', q.run === q.want.job && q.kind === q.need && Math.abs(q.hour - q.want.hour) < .2 && q.mode === 'play' && q.left === 2, q); const m0 = q.money
+  await end(200); await T.wait(600); q = await st(); T.check('first success', q.tries[0]?.length === 2 && q.streak === 1 && q.money > m0 + 10, q); T.say(await T.ev(() => document.querySelector('.r-in').innerText.replaceAll('\n', ' | ')))
+  await T.ev(() => game.ui.missions.restart()); await T.wait(500); await T.ev(() => game.ui.missions.abandon()); q = await st(); T.check('leaving spends a try', q.left === 1 && q.tries[1] === null, q)
+  await T.ev(() => game.ui.missions.restart()); await T.wait(400); await end(150); await T.wait(600); q = await st(); T.check('third, the best', q.left === 0 && q.grid === '🟨🟥🟩', q); T.say(await T.ev(() => document.querySelector('.r-in').innerText.replaceAll('\n', ' | ')))
+  await T.press('.t-dare'); await T.wait(500); const s = await T.ev(() => __sent); T.check('sent', s.length === 1 && /[?]j=\d+-[\d.]+-150$/.test(s[0].text), s)
+  await T.ev(() => { game.ui.screens.close(); game.ui.missions.restart() }); await T.wait(400); q = await st(); T.check('afterwards the same job is only a job', q.left === 0 && q.run === q.want.job && await T.ev(() => { game.ui.missions.finish(true); return !game.ui.hud.result.day }), q)
+  await T.ev(() => { game.ui.hud.hideResult(); game.ui.screens.open('daily') }); await T.wait(500); await T.shot('done'); T.check('no fourth try', !await T.at('.daily-s [data-k=go]') && !await T.ev(D => eval(D).start(), D))
+  await T.ev(() => { const B = game.ui.save.data.daily; B.n--; B.last-- }); q = await st(); T.check('next day: new tries, streak kept', q.left === 3 && q.streak === 1, q); await T.ev(() => { const B = game.ui.save.data.daily; B.last -= 1 }); T.check('a day missed: streak lost', (await st()).streak === 0)
+}

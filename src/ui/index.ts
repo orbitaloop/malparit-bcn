@@ -6,6 +6,7 @@ import { Save } from '../game/save'
 import { Score } from '../game/score'
 import { Bubbles } from './bubbles'
 import { add } from './dom'
+import { Daily } from './daily'
 import { Hud } from './hud'
 import { onLang, setLang, t } from './i18n'
 import { MapTiles } from './maptiles'
@@ -22,7 +23,7 @@ import { Touch } from './touch'
 export interface Ui extends GameSystem { save: Save; score: Score; missions: Missions; nav: Nav; hud: Hud; bubbles: Bubbles; screens: Screens; markers: Markers; touch: Touch; cost: number }
 export async function create(game: Game): Promise<GameSystem> {
   const root = document.getElementById('ui')!, ev = game.ctx.events, I = game.input; setLang(game.settings.lang); await Promise.all(['700 20px Placa', '400 20px Rajola', '400 20px Retol', '500 20px Avis', '600 20px AvisC'].map(f => document.fonts.load(f, 'aé!').catch(() => [])))
-  const save = new Save(), score = new Score(game, save), mis = new Missions(game, save, score), nav = new Nav(game, mis.net), tiles = new MapTiles(game.ground), hud = new Hud(game, save, score, mis, nav, tiles), bubbles = new Bubbles(game), markers = new Markers(game, mis), touch = new Touch(game, score, mis, save, hud), share = new Share(save, score, mis), dial = new RadioPick(game), screens = new Screens({ game, save, score, mis, nav, tiles, hud, bubbles, share }); hud.share = share; share.onWon = (_, e) => hud.showRun(e)
+  const save = new Save(), score = new Score(game, save), mis = new Missions(game, save, score), nav = new Nav(game, mis.net), tiles = new MapTiles(game.ground), hud = new Hud(game, save, score, mis, nav, tiles), bubbles = new Bubbles(game), markers = new Markers(game, mis), touch = new Touch(game, score, mis, save, hud), share = new Share(save, score, mis), daily = new Daily(game, save, score, mis, share), dial = new RadioPick(game), screens = new Screens({ game, save, score, mis, nav, tiles, hud, bubbles, share, daily }); hud.share = share; share.onWon = (_, e) => hud.showRun(e)
   add(root, [bubbles.root, hud.root, touch.root, dial.root, screens.root, touch.turn]); bubbles.measure = () => touch.on ? hud.room() : null; hud.onNew = (id, r, n) => bubbles.fresh(id, r, [t('new_insult'), t('r_' + r), n]); touch.onChange = on => { hud.touch = on; bubbles.clear(); hud.relang() }; if (matchMedia('(pointer:coarse)').matches) touch.force(true)
   hud.resize(); const calm = () => root.classList.toggle('calmui', game.settings.reducedMotion); calm()
   // ---- settings go through the game, the interface follows

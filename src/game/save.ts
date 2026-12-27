@@ -3,11 +3,13 @@ export const SAVE_VERSION = 2
 const KEY = 'malparit.save'
 export interface HeardInsult { /** times heard */ n: number; /** first time: date, place, street, kind of person */ t: number; x: number; z: number; street: string; who: string }
 export interface MissionRecord { wins: number; tries: number; /** best score, meaning depends on the mission: seconds or per cent */ best?: number }
+/** a try of the daily challenge: seconds or per cent, then seconds. null = failed or left */ export type DayTry = [value: number, secs: number] | null
 export interface SaveData {
   v: number; money: number; insults: Record<string, HeardInsult>; places: Record<string, number>; missions: Record<string, MissionRecord>
   /** best descent: positions every .2 s, decimetres [x, z, yaw*100 ...] */ ghost?: { time: number; route: string; p: number[] }
   stats: { metres: number; falls: number; peds: number; near: number; fines: number; answers: number; bestCombo: number }
   vehicle: string; camera?: string; paint: Record<string, string>; owned: string[]; /** first ride hints already shown */ hints: string[]; /** last day the bar tipped somebody who shared */ tipped?: string
+  /** daily challenge: number of the day, tries, days in a row, last day done */ daily?: { n: number; tries: DayTry[]; streak: number; last: number }
 }
 const fresh = (): SaveData => ({ v: SAVE_VERSION, money: 20, insults: {}, places: {}, missions: {}, stats: { metres: 0, falls: 0, peds: 0, near: 0, fines: 0, answers: 0, bestCombo: 0 }, vehicle: 'bici', paint: {}, owned: [], hints: [] })
 /** one entry per old version: receives the data of version k, returns version k + 1 */

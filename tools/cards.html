@@ -1,0 +1,25 @@
+<!doctype html><html lang="ca"><meta charset="utf-8"><title>Cards</title>
+<!-- Picture of a link: one insult on its tile, over the city. 1200 x 630, everything important in the middle square because some apps cut the sides. Drawn by tools/insult-cards.mjs. Try: http://localhost:5199/tools/cards.html#es_abrazafarolas -->
+<link rel="stylesheet" href="/src/ui/style.css">
+<style>
+html,body{margin:0;overflow:hidden;background:#29241e}
+#card{position:relative;width:1200px;height:630px;overflow:hidden;font-size:16px}
+#bg{position:absolute;inset:-14px;background:url(/public/press/aerial.jpg) 50% 45%/cover;filter:blur(3px) saturate(1.1)}
+#sh{position:absolute;inset:0;background:radial-gradient(circle at 50% 45%,#29241e40,#29241ed0)}
+#in{position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:22px}
+#in>.tile{width:474px;transform:rotate(-1.6deg);filter:drop-shadow(0 14px 16px #000a)}
+#name{display:flex;gap:4px}#name .tile{width:62px;filter:drop-shadow(0 4px 5px #0009)}#name .tx{font-size:64cqw}
+#card.game #in>.tile{display:none}#card.game #name{gap:9px}#card.game #name .tile{width:118px}#card.game #bg{filter:none}
+#say{display:none}#card.game #say{display:block;padding:14px 26px 10px;font:400 44px/1 Retol,sans-serif;background:#29241e;color:#fff6e6}
+</style>
+<div id="card"><div id="bg"></div><div id="sh"></div><div id="in"><div id="name"></div><div id="say">Insultos de verdad. Cero muertos.</div></div></div>
+<script type="module">
+import { INSULTS } from '/src/game/insults.ts'
+import { insultTile, numTile } from '/src/ui/tiles.ts'
+const card = document.getElementById('card'), box = document.getElementById('in'), name = document.getElementById('name'); [...'MALPARIT!'].forEach((c, k) => { const e = numTile(c, c === '!' ? 'orange' : 'white'); e.style.transform = `rotate(${((k * 37 % 7 - 3) * .5).toFixed(2)}deg)`; name.append(e) })
+window.IDS = INSULTS.map(i => i.id)
+/** 'game' = the picture of the game itself, public/share.jpg */
+window.draw = id => { card.classList.toggle('game', id === 'game'); box.querySelector(':scope > .tile')?.remove(); const i = INSULTS.find(q => q.id === id); if (i) box.prepend(insultTile(i)) }
+await Promise.all(['400 20px Rajola', '400 20px Retol'].map(f => document.fonts.load(f, 'aé!'))); for (const g of ['white', 'stone', 'ink', 'orange']) { const im = new Image(); im.src = `/assets/ui/tile-${g}.webp`; await im.decode() } const bg = new Image(); bg.src = '/public/press/aerial.jpg'; await bg.decode().catch(() => {})
+window.draw(location.hash.slice(1) || INSULTS[0].id); window.READY = true
+</script></html>

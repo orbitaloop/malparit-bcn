@@ -6,7 +6,11 @@
 
 `/?play=1` skips the title. `hour=17.5`, `x= z= yaw=` (metres from Plaça de Catalunya, x east, z south), `q=low|medium|high|ultra`. `no=` leaves modules out: b buildings, s street furniture and trees, a people and traffic, u interface, n sound. `ai=` leaves parts of the street life out: p people, t traffic, k parked vehicles, g police, c cycles. `nowarm` skips the preparation of the shaders. `lite=1` plays the phone version on a computer, `ease=0..3` forces a comfort step (see below).
 
-Links between players (`src/ui/share.ts`): `?i=es_abrazafarolas` gives an insult, `?d=paella.87` is a challenge on a job (seconds or per cent), `?d=combo.4850` on a single run (cents). The page forgets them once read. The online stats count `share` and `challenge_won`, and mark the visits that came through such a link (`shared`), so that one can see how many players bring another.
+The daily challenge (`src/game/day.ts`, `src/ui/daily.ts`) is worked out from the date: job, vehicle and hour, no server. Traffic and passers-by still differ from one ride to the next. A try is spent at the start. Changing the lists or the draw changes the challenge of the day for whoever has the new version.
+
+An insult is sent as `i/es_abrazafarolas.fr.html`: a small page with its own picture for WhatsApp, which goes straight on to `?i=`. The build writes these pages (`tools/insult-pages.mjs`). The pictures are in `public/i/`: after adding or changing an insult, with the dev server running, `node tools/insult-cards.mjs` (missing ones) or `node tools/insult-cards.mjs <id>`. The same tool draws `share.jpg` (`game`).
+
+Links between players (`src/ui/share.ts`): `?j=12-87-102.5` is a result of the daily challenge no. 12 (value, seconds), `?i=es_abrazafarolas` gives an insult, `?d=paella.87` is a challenge on a job (seconds or per cent), `?d=combo.4850` on a single run (cents). The page forgets them once read. The online stats count `share` and `challenge_won`, and mark the visits that came through such a link (`shared`), so that one can see how many players bring another.
 
 ## Checks
 
@@ -59,7 +63,7 @@ Each push on `main` builds the game twice: GitHub Pages (`.github/workflows/page
 
 Players keep the files of the version they last opened. After a change in the format of the files, `node tools/update-ios.mjs <old build> <new build> <simulator id>` opens the new version over the old one in the Safari of an iPhone simulator: the new code must not read the old files. The message about the connection on the loading wall covers any error while the game starts, not only the network.
 
-Interface on phones: `node tools/touch.mjs states --arg sizes=844x390,667x375 --arg langs=es,ca` (too small, cut, covered, outside), `drive` (rides with real touch events), `boot`, `full`, `cost`, `dare` (radio list and challenge button with real fingers).
+Interface on phones: `node tools/touch.mjs states --arg sizes=844x390,667x375 --arg langs=es,ca` (too small, cut, covered, outside), `drive` (rides with real touch events), `boot`, `full`, `cost`, `dare` (radio list and challenge button with real fingers), `daily` (the three tries of the daily challenge).
 
 ## Rebuilding the city
 

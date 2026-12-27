@@ -5,11 +5,11 @@ import type { Missions, Result } from '../game/missions'
 import type { Save } from '../game/save'
 import type { Score } from '../game/score'
 import { getInsult, INSULTS, type Insult } from '../game/insults'
-import { clockF, euro, pct, t, tr } from './i18n'
+import { clockF, euro, getLang, pct, t, tr } from './i18n'
 /** euros of the game: the first message of each day, and a challenge won */ export const TIP = 5, PRIZE = 20
 export interface Duel { /** job, or 'combo' */ id: string; /** seconds, per cent or euros */ value: number }
-export type Kind = 'insult' | 'challenge' | 'bill'
-const link = (q: string) => `${location.origin}${location.pathname.replace(/index\.html$/, '')}?${q}`
+export type Kind = 'insult' | 'challenge' | 'bill' | 'daily'
+const HERE = () => location.origin + location.pathname.replace(/index\.html$/, ''), link = (q: string) => HERE() + '?' + q
 export class Share {
   /** what the link brought */ readonly gift: Insult | null = null; /** the challenge to beat, until it is won */ duel: Duel | null = null; onWon?: (d: Duel, value: number) => void
   constructor(private save: Save, private score: Score, private mis: Missions) {
@@ -21,16 +21,17 @@ export class Share {
   private read(id: string, v: number): Duel | null { if (id === 'combo') return v >= 50 && v <= 500000 ? { id, value: v / 100 } : null; const d = this.mis.defs.find(q => q.id === id); return !d || d.record === 'none' || v < 1 || v > (d.record === 'time' ? 3600 : 99) ? null : { id, value: v } }
   private win(d: Duel) { this.duel = null; this.score.pay(PRIZE, 'duel'); track('challenge_won', { id: d.id }) }
   /** the page forgets the link once it was read: a reload must not give it again */
-  forget() { const u = new URL(location.href); u.searchParams.delete('i'); u.searchParams.delete('d'); history.replaceState(history.state, '', u) }
+  forget() { const u = new URL(location.href); u.searchParams.delete('i'); u.searchParams.delete('d'); u.searchParams.delete('j'); history.replaceState(history.state, '', u) }
   label(d: Duel) { return d.id === 'combo' ? euro(d.value) : this.mis.defs.find(q => q.id === d.id)?.record === 'time' ? clockF(d.value) : pct(d.value) }
-  insult(i: Insult) { return this.send('insult', t('sh_insult', i.text), link('i=' + i.id)) }
+  insult(i: Insult) { return this.send('insult', t('sh_insult', i.text), /* its own page, for the picture of the preview: tools/insult-pages.mjs */ `${HERE()}i/${i.id}.${getLang()}.html`) }
   job(r: Result) { return this.send('challenge', t('sh_job', tr(r.def.title), this.label({ id: r.def.id, value: r.value! })), link(`d=${r.def.id}.${r.value}`)) }
   static can(r: Result | null) { return !!r?.ok && !!r.value && r.def.record !== 'none' && !(r.def.record === 'percent' && r.value > 99) }
   run(e: number) { return this.send('challenge', t('sh_run', euro(e)), link('d=combo.' + Math.round(e * 100))) }
   /** a few lines that can be read at a glance, like the squares of the word games */
   bill() { const S = this.save.data, s = S.stats, best = Math.round(s.bestCombo * 100); return this.send('bill', ['MALPARIT! 🚲', `🤬 ${Object.keys(S.insults).length}/${INSULTS.length}  🎳 ${s.peds}  🤕 ${s.falls}  👮 ${s.fines}`, best >= 50 ? t('sh_bill', euro(s.bestCombo)) : t('sh_bill0')].join('\n'), link(best >= 50 && best <= 500000 ? 'd=combo.' + best : 'utm_source=share')) }
   /** a phone opens its own list of friends, a computer copies. Returns what to write on the button, '' when the player changed his mind */
-  private async send(kind: Kind, words: string, url: string): Promise<string> {
+  readonly link = link
+  async send(kind: Kind, words: string, url: string): Promise<string> {
     let done = false, copied = false
     if (matchMedia('(pointer:coarse)').matches && navigator.share) try { await navigator.share({ text: words + '\n' + url }); done = true } catch (e) { if ((e as Error).name === 'AbortError') return '' }
     if (!done) copied = await copy(words + '\n' + url); if (!done && !copied) return t('sh_fail'); track('share', { kind, copied })
