@@ -8,7 +8,7 @@ const sha = b => createHash('sha256').update(b).digest('hex').slice(0, 20), walk
 /** name of the set of files, needed before the build: from public/ and from the way it is packed, which decide everything the worker serves */
 export const filesName = root => sha([...walk(join(root, 'public')).sort(), join(root, 'src/world/ground-order.mjs'), join(root, 'tools/pack.mjs')].map(f => f.slice(root.length) + sha(readFileSync(f))).join('\n')).slice(0, 10)
 /** The city is cut in two: what surrounds the first rides and the first two shots of the title arrives before the game opens, the rest behind it (`-far`). Distance in metres to the nearest of these places (x, z), see START and TITLE in src/game/game.ts */
-const FIRST = [[158, 509], [780, -1360], [360, -1850], [-260, -390]], GROUND = 1000, WALLS = 1200
+const FIRST = [[246, 627], [780, -1360], [360, -1850], [-260, -390]], GROUND = 1000, WALLS = 1200
 const away = CH => ([i, j]) => Math.min(...FIRST.map(([x, z]) => Math.hypot((i + .5) * CH - x, -(j + .5) * CH - z)))
 export function pack(root) {
   const D = join(root, 'dist'), files = {}, data = f => join(D, 'data', f), zip = (f, b) => writeFileSync(f, gzipSync(b, { level: 9 }))

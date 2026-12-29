@@ -13,6 +13,7 @@ import { V, basisXZ, curlHand, follow, handRot, limb, place } from './chars-ik'
 import { RagBody, lift, riseKeys, type RiseKey } from './chars-ragbody'
 import { PhysicsLite } from './physics-lite'
 import { buildGear, type GearOpts } from './chars-gear'
+import type { Costume } from './costumes'
 import { patchHero } from './chars-skin'
 import { blank, fill, forget } from './pictures'
 export type Target = THREE.Object3D | THREE.Vector3
@@ -24,13 +25,13 @@ export interface RiderTargets {
   /** lean of the vehicle in rad, positive to the left. Default: read from the root */ lean: number | null
 }
 export interface Mount { root: THREE.Object3D; anchors: { pelvis: THREE.Object3D; gripL: THREE.Object3D; gripR: THREE.Object3D; footL: THREE.Object3D; footR: THREE.Object3D }; spec?: { seated?: boolean } }
-export interface RiderOpts extends GearOpts { helmet?: boolean; backpack?: boolean; /** world shared with the game: the game steps it. Without it the rider owns a small world */ physics?: PhysicsLite; /** build a ground patch from ctx.ground under the ragdoll (default true) */ patch?: boolean; seed?: number; /** put a foot down when stopped, default true */ footDown?: boolean; /** clothes colours */ top?: THREE.ColorRepresentation; bottom?: THREE.ColorRepresentation }
+export interface RiderOpts extends GearOpts { /** a disguise: pieces pinned to bones */ costume?: Costume; helmet?: boolean; backpack?: boolean; /** world shared with the game: the game steps it. Without it the rider owns a small world */ physics?: PhysicsLite; /** build a ground patch from ctx.ground under the ragdoll (default true) */ patch?: boolean; seed?: number; /** put a foot down when stopped, default true */ footDown?: boolean; /** clothes colours */ top?: THREE.ColorRepresentation; bottom?: THREE.ColorRepresentation }
 export interface FallOpts { up?: number; spin?: number; onLand?: (impact: number) => void }
 export interface GetUpOpts { /** brush the clothes, default true */ dust?: boolean; /** get on this vehicle at the end */ mount?: Mount; /** playback speed, default 1.15 */ speed?: number }
 export type RiderState = 'ride' | 'fall' | 'getup' | 'stand'
 export const RIDERS = ['marc', 'laia', 'dani', 'nuria'] as const
 export type RiderId = typeof RIDERS[number]
-const UP = V(0, 1, 0), AX = V(1, 0, 0), AZ = V(0, 0, 1), clamp = THREE.MathUtils.clamp, wrap = (a: number) => a - Math.round(a / (2 * Math.PI)) * 2 * Math.PI
+const B_HEAD = 5, UP = V(0, 1, 0), AX = V(1, 0, 0), AZ = V(0, 0, 1), clamp = THREE.MathUtils.clamp, wrap = (a: number) => a - Math.round(a / (2 * Math.PI)) * 2 * Math.PI
 /** the renderer reads the matrices written by Rider.skin() */
 class RigSkeleton extends THREE.Skeleton { update() { if (this.boneTexture) this.boneTexture.needsUpdate = true } }
 class Frame { p = V(); q = new THREE.Quaternion() }
@@ -43,7 +44,7 @@ export class Rider {
   /** true when the ragdoll has come to rest */ settled = false
   phys: PhysicsLite | null; private data!: CharData; private rest!: Rest; private sex!: Sex; private bind!: THREE.Quaternion[]
   private F = new Fk(); private P = new Pose(); private from = new Pose(); private A = new Pose(); private bt = 1; private bT = 1; private hop = 0
-  private skel!: RigSkeleton; private meshes: THREE.SkinnedMesh[] = []; private helmet: THREE.Object3D | null = null; private pack: THREE.Object3D | null = null; private uni = { uHide: { value: 0 }, uTop: { value: new THREE.Vector4(1, 1, 1, 0) }, uBot: { value: new THREE.Vector4(1, 1, 1, 0) } }
+  private skel!: RigSkeleton; private meshes: THREE.SkinnedMesh[] = []; private helmet: THREE.Object3D | null = null; private masks: THREE.Object3D[] = []; private pack: THREE.Object3D | null = null; private uni = { uHide: { value: 0 }, uTop: { value: new THREE.Vector4(1, 1, 1, 0) }, uBot: { value: new THREE.Vector4(1, 1, 1, 0) } }
   private T: Partial<RiderTargets> = {}; private seated = true; private r: ReturnType<typeof rng>
   // motion read from the root
   private wp = V(); private wq = new THREE.Quaternion(); private last = V(1e9); private vel = V(); private yaw0 = 0; private acc = 0; private yr = 0; private by = 0; private bv = 0; private spd = 0; private lookY = 0; private lookP = 0; private lean = 0; private stop = 1; private slow = 1; private t = 0; private kick = 9; private rock = 0
@@ -67,6 +68,11 @@ export class Rider {
     const add = (b: THREE.BufferGeometry, m: THREE.Material, name: string) => { const s = new THREE.SkinnedMesh(b, m); s.bindMode = 'detached' as any; s.bind(sk, new THREE.Matrix4()); s.boundingSphere = new THREE.Sphere(V(0, 1, 0), 3); s.frustumCulled = false; s.castShadow = s.receiveShadow = true; castNear(s); s.name = name; this.root.add(s); this.meshes.push(s); return s }
     const gear = buildGear(g, this.rest, this.sex, this.o), gm = gear.material; patchHero(gm, { ...this.uni, uTop: { value: new THREE.Vector4(1, 1, 1, 0) }, uBot: { value: new THREE.Vector4(1, 1, 1, 0) } }, true); this.ctx.lit(gm)
     if (this.o.helmet !== false) { gear.tuck(g.position); this.helmet = add(gear.helmet, gm, 'helmet') } if (this.o.backpack !== false) this.pack = add(gear.pack, gm, 'backpack')
+    for (const q of this.o.costume?.(this.rest, this.sex) ?? []) {
+      const n = q.geo.attributes.position.count, bi = new Uint8Array(n * 4), bw = new Uint8Array(n * 4); for (let i = 0; i < n; i++) { bi[i * 4] = q.bone; bw[i * 4] = 255 }
+      q.geo.setAttribute('skinIndex', new THREE.BufferAttribute(bi, 4)); q.geo.setAttribute('skinWeight', new THREE.BufferAttribute(bw, 4, true))
+      const cm = new THREE.MeshStandardMaterial({ vertexColors: true, map: q.map ?? null, roughness: .75, side: THREE.DoubleSide, shadowSide: THREE.DoubleSide }); this.ctx.lit(cm); const s = add(q.geo, cm, 'costume'); if (q.bone === B_HEAD) this.masks.push(s)
+    }
     for (const m of this.meshes) forget(m.geometry); const body = geo(g); forget(body); add(body, mat, 'rider-' + id); this.P.sample(d, d.clip.idle ?? 0, this.sex, 0); this.F.run(this.P, this.rest); this.skin(); return this
   }
   // ---- riding
@@ -186,7 +192,7 @@ export class Rider {
   }
   private skin() { const M = this.skel.boneMatrices!, F = this.F, r = this.rest, q = this.q, p = this.a; for (let i = 0; i < NB; i++) { q.copy(F.q[i]).multiply(r.iq[i]); p.copy(r.p[i]).applyQuaternion(q); const o = i * 16, x = q.x, y = q.y, z = q.z, w = q.w; M[o] = 1 - 2 * (y * y + z * z); M[o + 1] = 2 * (x * y + z * w); M[o + 2] = 2 * (x * z - y * w); M[o + 3] = 0; M[o + 4] = 2 * (x * y - z * w); M[o + 5] = 1 - 2 * (x * x + z * z); M[o + 6] = 2 * (y * z + x * w); M[o + 7] = 0; M[o + 8] = 2 * (x * z + y * w); M[o + 9] = 2 * (y * z - x * w); M[o + 10] = 1 - 2 * (x * x + y * y); M[o + 11] = 0; M[o + 12] = F.p[i].x - p.x; M[o + 13] = F.p[i].y - p.y; M[o + 14] = F.p[i].z - p.z; M[o + 15] = 1 } }
   /** first person view: the head and the helmet disappear from the picture but keep their shadow */
-  hideHead(on: boolean) { this.uni.uHide.value = on ? 1 : 0 }
+  hideHead(on: boolean) { this.uni.uHide.value = on ? 1 : 0; for (const m of this.masks) m.visible = !on }
   setGear(o: { helmet?: boolean; backpack?: boolean }) { if (this.helmet && o.helmet !== undefined) this.helmet.visible = o.helmet; if (this.pack && o.backpack !== undefined) this.pack.visible = o.backpack }
   setVisible(on: boolean) { this.root.visible = on }
   dispose() { this.dropBody(); this.root.removeFromParent(); for (const m of this.meshes) { m.geometry.dispose(); const t = m.material as THREE.MeshStandardMaterial; t.map?.dispose(); t.normalMap?.dispose(); t.dispose() } this.skel?.dispose() }

@@ -1,0 +1,6 @@
+#ui .sightpin { position: absolute; display: none; flex-direction: column; align-items: center; transform: translate(-50%, -100%); pointer-events: none; white-space: nowrap }
+#ui .sightpin.on { display: flex }
+#ui .sightpin b { background: #f4efe3; color: #26211c; padding: .25em .7em; border-radius: .2em; box-shadow: 0 2px 8px rgb(0 0 0 / .35) }
+#ui .sightpin.seen b { background: #2f7d4f; color: #fff }
+#ui .sightpin small { color: #fff; text-shadow: 0 1px 4px #000; font-size: .8em; margin: .15em 0 }
+#ui .sightpin i { width: 0; height: 0; border: .7em solid transparent; border-top: 1em solid #e4561b; border-bottom: 0; filter: drop-shadow(0 2px 3px rgb(0 0 0 / .5)) }

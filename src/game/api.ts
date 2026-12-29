@@ -19,7 +19,7 @@ export interface PlayerView {
   /** 0..1 battery (electric) or breath (bikes): spent by the boost, refilled otherwise */ readonly energy: number
   readonly boosting: boolean; readonly skidding: boolean; readonly airborne: boolean; readonly ground: GroundKind; /** name of the street, '' when unknown */ readonly street: string
 }
-export interface LandmarkInfo { id: string; name: L4; x: number; z: number; radius: number; height: number; fact?: L4 }
+export interface LandmarkInfo { id: string; name: L4; x: number; z: number; radius: number; height: number; fact?: L4; /** heading of the front, radians */ rotY?: number }
 export interface Settings { lang: Lang; quality: Quality; music: number; sfx: number; voices: number; clockSpeed: number; invertY: boolean; reducedMotion: boolean; /** how stubborn the police are, 'normal' unless chosen */ police?: 'easy' | 'normal' | 'hard' }
 export interface GameApi {
   readonly ctx: Ctx; readonly input: Input; readonly player: PlayerView; readonly ground: CityGround; readonly colliders: Colliders; /** boxes of all vehicles, parked and moving: traffic adds its own */ readonly bodies: Bodies

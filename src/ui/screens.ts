@@ -9,6 +9,7 @@ import { Album } from './album'
 import type { Bubbles } from './bubbles'
 import { cls, h, icon } from './dom'
 import type { Hud } from './hud'
+import type { Intro } from './intro'
 import type { MapTiles } from './maptiles'
 import { MapScreen } from './mapscreen'
 import type { Daily } from './daily'
@@ -19,7 +20,7 @@ import { Photo } from './photo'
 import type { Share } from './share'
 import { Title } from './titlescreen'
 export type Name = 'title' | 'pause' | 'settings' | 'controls' | 'credits' | 'map' | 'album' | 'photo' | 'gift' | 'daily'
-export interface Deps { game: Game; save: Save; score: Score; mis: Missions; nav: Nav; tiles: MapTiles; hud: Hud; bubbles: Bubbles; share: Share; daily: Daily; ui?: Screens }
+export interface Deps { game: Game; save: Save; score: Score; mis: Missions; nav: Nav; tiles: MapTiles; hud: Hud; bubbles: Bubbles; share: Share; daily: Daily; intro?: Intro; ui?: Screens }
 export interface Screen { el: HTMLElement; /** what is behind: 'dark' = the game under a veil, 'clear' = the game as it is, 'full' = nothing visible */ veil: 'dark' | 'clear' | 'full'; enter(arg?: any): void; leave?(): void; action?(a: Action): boolean; frame?(dt: number): void }
 const pad = () => navigator.getGamepads?.().find(g => g && g.connected && g.mapping === 'standard') ?? null, PADMENU: [number, Action, Action][] = [[0, 'hop', 'confirm'], [1, 'interact', 'back'], [14, 'radio', 'left'], [15, 'album', 'right'], [12, 'up', 'up'], [13, 'down', 'down']]
 export class Screens {

@@ -33,6 +33,8 @@ npm run preview -- --port 5200
 
 Then open http://localhost:5200. The game speaks Spanish, Catalan, French and English: it follows the language of your browser (Spanish when it knows none of yours), and you can change it in the settings.
 
+A first ride starts with a short lesson (steer, accelerate, brake), then goals that get harder, then jobs that call you wherever you are. On the title screen you choose who rides: four locals, a pirate with a parakeet, a courier, a pigeon or a casteller.
+
 It was developed and tested in Chrome on an Apple Silicon Mac. It also runs in Firefox 161 and in the engine of Safari on the same machine. Phones have touch controls and a light mode, and the game lowers its own quality when it runs slowly. It is still heavy for old phones, which may close the page. Windows and Linux are untested. Reports are welcome.
 
 ## Controls
@@ -47,6 +49,10 @@ It was developed and tested in Chrome on an Apple Silicon Mac. It also runs in F
 | `B` | bell | `O` | photo mode |
 | `G` | answer an insult | `Backspace` | get back on the road |
 | `F` | take a job | `Esc` | pause |
+
+On a computer the same actions also have buttons at the bottom of the screen.
+
+Sightseeing comes in two sizes: five fine monuments near you, or all of them. A marker with its name shows where to look, and a sight counts only when you can see it: ahead of you, from its good side, with no house in the way.
 
 The radio also has a button above the small map (next to it on a phone): it lists the three stations.
 
@@ -86,6 +92,8 @@ You do not need the pipeline to play or to change the game: its results are in `
 
 Only want the city, without the scooters and the insults? It is a project of its own: [Barcelona 3D](https://github.com/orbitaloop/barcelona-3d), a base for other games, simulations and maps.
 
+> **Agent note (sync with Barcelona 3D):** whenever a session modifies the shared city (monuments in `pipeline/landmarks*` or `public/assets/landmarks/`, or buildings, ground, trees, facades in `src/world/` or `public/data/`), remind the maintainer at the end of the session to sync those changes to `../barcelona-3d` (for landmarks: `cd ../barcelona-3d && npm run sync:landmarks -- --push --release`).
+
 ## Make it yours
 
 The game is open source, so take it: fix it, change it, publish your own version, even a paid one. New insults, new jobs, another vehicle, a kinder city or a worse one, most of it is in `src/game`. If you only want the streets, start from [Barcelona 3D](https://github.com/orbitaloop/barcelona-3d).
@@ -107,7 +115,7 @@ The licence obliges you to keep the copyright notice, which carries this request
 This is the help we would love most. The footprints, heights and trees are real, but the facades are invented and many places are still missing. If you know Barcelona, 3D modelling, shaders or open data, pick something:
 
 - **Truer facades**: colours, materials, balconies and corner shapes closer to the real streets.
-- **More monuments**: Palau de la Música, Santa Maria del Mar, Mercat de Sant Antoni, Hospital Clínic, more of the Park Güell.
+- **More monuments**: Mercat de Sant Antoni, Hospital Clínic, more of the Park Güell.
 - **More city**: Sants, Les Corts, Sarrià, Poblenou, Sant Andreu and Horta are only a distant backdrop.
 - **Seasons and weather**: it is always 21 June, and it never rains.
 - **Your own street**: tell us what is wrong in it.

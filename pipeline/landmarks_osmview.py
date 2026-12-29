@@ -11,6 +11,16 @@ def load(k):
         else: rings = [[(q["lon"], q["lat"]) for q in m["geometry"]] for m in e.get("members", []) if m.get("geometry")]
         if rings: r.append((e, [[(x, -y) for x, y in (ll2xy(*p) for p in g)] for g in rings]))
     return r
+def outline(k, i):
+    """the outside of a building as one polygon: relations come as separate pieces of way, stitched here; courtyards are filled"""
+    import shapely.geometry as sg
+    from shapely.ops import unary_union, polygonize
+    for e, g in load(k):
+        if e["id"] != i: continue
+        if all(r[0] == r[-1] for r in g): return sg.Polygon(max(g, key=len)).buffer(0)
+        q = unary_union([sg.Polygon(p.exterior) for p in polygonize(unary_union([sg.LineString(r) for r in g if len(r) > 1]))])
+        return max(q.geoms, key=lambda a: a.area) if q.geom_type != "Polygon" else q
+    raise KeyError((k, i))
 if __name__ == "__main__":
     k = sys.argv[1]; num = [float(a) for a in sys.argv[2:] if a.replace('.', '').replace('-', '').isdigit()]; png = next((a for a in sys.argv[2:] if a.endswith("png")), None)
     cx, cz, yaw = num if len(num) == 3 else (0, 0, 0); c, s = math.cos(math.radians(yaw)), math.sin(math.radians(yaw)); R = []

@@ -1,5 +1,5 @@
 /** Sound of the game: one AudioContext, six buses, spatial voices and effects, the player's machine synthesised live.
- *  Every sound comes from our own scripts (pipeline/voices*.py) or from vehicle-worklet.js. No sample library.
+ *  The effects sheet combines pipeline/foley with synthesized sounds. Vehicle audio runs live in vehicle-worklet.js.
  *
  *  const audio = await AudioEngine.create(ctx)            // loads the packs, silent until the first gesture
  *  each frame:  audio.setListener(camPos, camYaw, vel); audio.vehicle({...}); audio.ambience({...})
@@ -146,7 +146,7 @@ export class AudioEngine {
     this.ready = true; this.onReady.splice(0).forEach(f => f()); void this.warm()
   }
   /** the sounds that must answer at once are decoded in advance, one after the other */
-  private async warm() { const S = this.sheet; if (!S || !this.sfx) return; for (const n of ['ui_click', 'thump', 'boing', 'fall', 'crash', 'whoosh', 'hop', 'land', 'kerb', 'horn', 'bell']) for (const c of S.clips[n] ?? []) await this.sfx.get(c) }
+  private async warm() { const S = this.sheet; if (!S || !this.sfx) return; for (const n of ['ui_click', 'thump', 'squeak', 'fall', 'crash', 'whoosh', 'hop', 'land', 'kerb', 'horn', 'bell']) for (const c of S.clips[n] ?? []) await this.sfx.get(c) }
   /** Eixample street: slaps between the facades 20 m apart, then a short diffuse tail */
   private street(ac: BaseAudioContext) {
     const sr = ac.sampleRate, n = Math.floor(sr * .95), b = ac.createBuffer(2, n, sr); let seed = 7; const r = () => ((seed = (Math.imul(seed, 1103515245) + 12345) >>> 0) / 4294967296) * 2 - 1

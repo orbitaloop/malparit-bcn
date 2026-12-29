@@ -227,6 +227,15 @@ for k, t, g in osm.load("nodes") + [(k, t, shapely.Point(*shapely.get_coordinate
     if t.get("shop") or am in SHOP or t.get("tourism") in ("hotel", "hostel"):
         shops.append([rd(x, 1), rd(-y, 1), t.get("shop") or am or t["tourism"], 1 if t.get("outdoor_seating") not in (None, "no") else 0])
     if f: RAWF.append((f, x, y, int(num(t.get("capacity"), 0))))
+# public bikes: the stations of Bicing itself (its open feed), not the ones mapped in OpenStreetMap
+feed = RAW / "bicing.json"
+if not feed.exists():
+    import urllib.request
+    feed.write_bytes(urllib.request.urlopen(urllib.request.Request("https://barcelona.publicbikesystem.net/customer/gbfs/v2/en/station_information", headers=UA)).read())
+RAWF = [r for r in RAWF if r[0] != "bicing"]
+for s in json.load(open(feed))["data"]["stations"]:
+    x, y = ll2xy(s["lon"], s["lat"])
+    if inb(x, y): RAWF.append(("bicing", x, y, int(s.get("capacity", 0))))
 # traffic lights: posts on both sides at the stop line of each signalled crossing, facing the traffic
 for wid, t, c, ns, h, ow, fw, bw in way_info:
     for i, n in enumerate(ns):

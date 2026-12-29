@@ -1,7 +1,7 @@
-"""Every sound effect of the game, synthesised here (modal metal and glass, filtered noise, small physical models). No sample library.
-  .venv/bin/python pipeline/voices_sfx.py [name ...] [--sheet]   -> raw/audio_build/sfx/*.wav, then public/assets/audio/sfx.m4a + sfx.json (one shots, mono)
+"""Game effects from edited foley and physical models. Run without names to rebuild the complete sheet.
+  .venv/bin/python pipeline/voices_sfx.py [name ...]   -> raw/audio_build/sfx/*.wav, then public/assets/audio/sfx.m4a + sfx.json (one shots, mono)
 The stereo street beds are in voices_amb.py."""
-import json, sys, time
+import json, sys, time, tempfile, subprocess
 from voices_dsp import *
 BUILD = ROOT / "raw" / "audio_build" / "sfx"; OUT = ROOT / "public" / "assets" / "audio"
 def hash_(k):
@@ -49,28 +49,9 @@ def reed(f, t, r, bright=3000, vib=0., wob=.002, att=.012, rel=.05, pw=.32):
 def chirp(f0, f1, t, r, harm=(1, .25), bend=1., am=0., amf=90, a=.12):
     n = secs(t); u = np.linspace(0, 1, n); f = f0 + (f1 - f0) * u ** bend; ph = 2 * np.pi * np.cumsum(f) / SR; y = sum(h * np.sin((i + 1) * ph) for i, h in enumerate(harm)); y *= np.minimum(1, np.minimum(u / a, (1 - u) / a)) ** .8; return y * (1 - am + am * np.sin(2 * np.pi * amf * np.arange(n) / SR)) if am else y
 # ------------------------------------------------------------------------------------------------ crashes, props
-def crash(v):
-    r = R("crash", v); T = [2.6, 2.4, 1.9][v]; ev = [(0, 1.1, thump_(r, 88, .10)), (.012, .75, tube(r, 640, secs(.9), .20)), (.02, .6, tube(r, 1130, secs(.8), .16)), (.0, .5, nz(.09, r, 1500, 9000) * np.exp(-np.arange(secs(.09)) / secs(.018)))]
-    ev += bounce(r, lambda i: tube(r, r.uniform(700, 1700), secs(.5), r.uniform(.05, .13)) * .7 + 0, .17, .19, 6, .74, .6); ev += bounce(r, lambda i: thump_(r, r.uniform(120, 190), .04, .7, .7), .20, .24, 3, .7, .55)
-    ev += bounce(r, lambda i: hit(r.uniform(500, 2600, 5), r.uniform(.008, .03, 5), r.uniform(.4, 1, 5), secs(.12), r, .6), .1, .05, 16, .97, .32); ev.append((.24, .20, scrape_(r, .7, 1300, 5200, 40, 1900)))
-    b = seq(T, ev)
-    if v == 0: at(b, spin_down(r, 0, .15, 28, 1180), .55, .55)
-    if v == 1: at(b, ding(r, 2230, 1.0), .72, .30); at(b, ding(r, 2230, .8), .98, .16)
-    return b * env(len(b), (0, 1), (T - .3, 1), (T, 0)), -13
-def thump(v): r = R("thump", v); y = seq(.6, [(0, 1, thump_(r, [92, 78, 108][v], [.10, .13, .08][v], 1.1, .9)), ([.09, .13, .07][v], .5, thump_(r, 130, .05, .7, 1.))]); return y, -15
-def fall(v): r = R("fall", v); return seq(1.1, [(0, 1, thump_(r, 84, .12)), (.16, .7, thump_(r, 110, .08)), (.33, .5, thump_(r, 125, .06)), (.1, .22, scrape_(r, .55, 300, 2400, 26)), (.5, .3, thump_(r, 140, .05))]), -16
-def boing(v): r = R("boing", v); n = secs(1.0); u = np.arange(n) / SR; f = [150, 190][v] * (1 + .55 * np.exp(-u / .22) * np.sin(2 * np.pi * (9 + 9 * u) * u)); p = 2 * np.pi * np.cumsum(f) / SR; y = np.sin(p + 2.8 * np.exp(-u / .3) * np.sin(2.01 * p)) * np.exp(-u / .26); return filt(y, "peak", 900, q=1, gain=6), -19
 def land(v): r = R("land", v); return seq(.45, [(0, .9, thump_(r, 125, .045, 1, .5)), (.006, .35, tube(r, 820, secs(.3), .05)), (.05, .25, tube(r, 1500, secs(.2), .03)), (.075, .4, thump_(r, 150, .03, .8, .4))]), -19
 def kerb(v): r = R("kerb", v); return seq(.4, [(0, .9, thump_(r, 150, .03, 1, .6)), (.10 - .02 * v, .7, thump_(r, 170, .028, 1, .6)), (.01, .28, tube(r, 1250, secs(.2), .035)), (.11, .2, tube(r, 1600, secs(.2), .03))]), -20
 def hop(v): r = R("hop", v); return seq(.3, [(0, .35, thump_(r, 210, .025, .8, .5)), (0, .5, nz(.22, r, 500, 3200) * env(secs(.22), (0, 0), (.05, 1), (.22, 0)) * .5)]), -26
-def chairs(v):
-    r = R("chairs", v); T = [1.7, 1.4, 1.9][v]; ev = []
-    for c in range([3, 2, 4][v]): t0 = c * r.uniform(.07, .2); b0 = r.uniform(520, 760); ev += bounce(r, lambda i: tube(r, b0 * r.choice([1, 1.34, 1.8]), secs(.55), r.uniform(.07, .15)) * .8, t0, .17, 5, .72, .9); ev.append((t0, .5, thump_(r, 160, .03, .6, .5)))
-    n = secs(.42); f = 420 + 160 * filt(noise(n, r), "lp", 9) * 22; g = saw(np.clip(f, 220, 900), n) * np.clip(.6 + 9 * filt(noise(n, r), "lp", 40), 0, 1.4); g = filt(filt(g, "peak", 1300, q=2, gain=10), "hp", 300) * env(n, (0, 0), (.04, 1), (.3, .8), (.42, 0)); ev.append((.05 + .1 * v, .13, g))
-    return seq(T, ev), -15
-def table(v):
-    r = R("table", v); ev = [(0, .9, thump_(r, 105, .08)), (0, .8, hit(np.array([210, 340, 505, 760, 1120, 1730]) * r.uniform(.95, 1.05), [.18, .16, .12, .09, .06, .04], [1, .9, .8, .6, .5, .4], secs(.9), r, .5))]
-    ev += bounce(r, lambda i: hit(np.array([230, 410, 690, 1180, 2100]) * r.uniform(.96, 1.04, 5), [.10, .09, .07, .05, .03], [1, .8, .7, .5, .3], secs(.5), r, .4), .22, .2, 4, .68, .6); ev += [(r.uniform(.1, .6), r.uniform(.06, .2), glassping(r)) for _ in range(6)]; ev += [(r.uniform(.15, .8), .25, cut(r)) for _ in range(4)]; return seq(1.7, ev), -15
 def glassping(r, f=None, t=None): f = f or r.uniform(2400, 7200); return hit(f * np.array([1, 1.58, 2.44, 3.1]) * r.uniform(.98, 1.02, 4), np.array([1, .6, .35, .2]) * (t or r.uniform(.03, .12)), [1, .6, .4, .3], secs(.35), r, .25, 14000)
 def cut(r): f = r.uniform(2600, 4800); return hit(np.array([f, f * 1.37, f * 1.9, f * 2.7]), r.uniform(.03, .09, 4), [1, .7, .6, .4], secs(.35), r, .3, 14000)
 def glass(v):
@@ -172,8 +153,6 @@ def ny(m, t=.8, g=1., r=None): r = r or R("ny", m); return tailoff(filt(pluck(mt
 def mar(m, t=.6, g=1.): r = R("mar", m); f = mtof(m); return hit(np.array([1, 3.93, 9.6]) * f, np.array([.28, .09, .03]) * (440 / f) ** .3, [1, .35, .12], secs(t), r, .10) * g
 def clap_(r, g=1.): return sum(np.pad(filt(noise(secs(.09), r), "bp", (900, 4200)) * np.exp(-np.arange(secs(.09)) / secs(.012)), (secs(o), secs(.02 - o))) for o in (0, .007, .013)) * g
 def score(v): m = [(72, 76), (72, 76, 79), (72, 76, 79, 84)][v]; return seq(.9, [(i * .065, .8, mar(q)) for i, q in enumerate(m)] + [(i * .065, .5, ny(q, .7)) for i, q in enumerate(m)]), -21
-def coins(v):
-    r = R("coin", v); c = lambda: hit(r.uniform(4800, 7800) * np.array([1, 1.27, 1.73, 2.2]), r.uniform(.05, .22, 4), [1, .8, .5, .3], secs(.6), r, .2, 15000); ev = [(0, 1, c()), (.075, .9, c())] + ([] if v == 0 else bounce(r, lambda i: c(), .15, .11, 9 if v == 2 else 6, .87, .8)); return seq([.8, 1.3, 1.5][v], ev), -22
 def sticker_commun(v): return seq(.9, [(0, .8, ny(69)), (.08, .9, ny(76)), (.08, .5, mar(76))]), -20
 def sticker_rare(v): return seq(1.2, [(i * .075, .85, ny(m)) for i, m in enumerate((69, 73, 76))] + [(i * .075, .5, mar(m)) for i, m in enumerate((69, 73, 76))] + [(.24, .8, mar(81, .8))]), -19
 def sticker_epique(v): r = R("ep"); return seq(1.9, [(i * .07, .8, ny(m, 1.2)) for i, m in enumerate((64, 69, 71, 73, 76))] + [(.36 + i * .05, .5, mar(m, .8)) for i, m in enumerate((81, 85, 88))] + [(t, .5, clap_(r)) for t in (.36, .52, .60)] + [(.5, .10, ding(r, 3520, 1.))]), -18
@@ -228,11 +207,16 @@ def alarm_off(v): return seq(.4, [(0, 1, tone6(1650., secs(.06), 3) * env(secs(.
 def L_alarm(): # the six-tone alarm that everybody has heard at three in the morning: yelp, hi-lo, machine gun, slow climb
     P = 1.76; n = secs(P); u = np.arange(n) / SR; part = [650 * 2.3 ** ((u / .22) % 1), np.where((u / .22).astype(int) % 2 == 0, 1480., 1090.), 1750 * .55 ** ((u / .088) % 1), 560 * 3.1 ** np.where((u / .88) % 1 < .8, (u / .88) % 1 / .8, 5 * (1 - (u / .88) % 1))]
     f = np.concatenate([uniform_filter1d(q, secs(.0015)) for q in part]); ph = np.cumsum(f) / SR; ph *= round(ph[-1]) / ph[-1]; y = np.tanh(2. * sum(np.sin(2 * np.pi * k * ph) / k for k in (1, 2, 3, 4, 5))); y = filt(filt(filt(np.tile(y, 2), "hp", 700), "peak", 2700, q=1.1, gain=8), "lp", 6500)[len(y):]; return y, -17
-VAR = dict(crash=3, thump=3, fall=1, boing=2, land=1, kerb=2, hop=1, chairs=3, table=2, glass=3, cutlery=2, pole=2, bin=1, wood=2, leaves=1, splash=1, scrape=2, whoosh=3, bell=3, horn=2, honk=2, car_horn=5, bus_horn=1, moto_horn=1, tram_bell=1, church_bell=1, police_whistle=2, crossing=2,
-    tyre_squeal=2, moto_pass=2, metro=1, door=1, shutter=1, printer=1, camera=1, pigeons=2, parakeets=3, sparrows=2, gulls=3, dog=2, score=3, coins=3, sticker_commun=1, sticker_rare=1, sticker_epique=1, sticker_legendaire=1, ui_click=1, ui_open=1, ui_close=1, ui_error=1, checkpoint=1, mission_start=1, mission_ok=1, mission_fail=1,
+VAR = dict(crash=1, thump=1, fall=1, squeak=1, land=1, kerb=2, hop=1, chairs=1, table=1, glass=3, cutlery=2, pole=2, bin=1, wood=2, leaves=1, splash=1, scrape=2, whoosh=3, bell=3, horn=2, honk=2, car_horn=5, bus_horn=1, moto_horn=1, tram_bell=1, church_bell=1, police_whistle=2, crossing=2,
+    tyre_squeal=2, moto_pass=2, metro=1, door=1, shutter=1, printer=1, camera=1, pigeons=2, parakeets=3, sparrows=2, gulls=3, dog=2, score=3, coins=1, sticker_commun=1, sticker_rare=1, sticker_epique=1, sticker_legendaire=1, ui_click=1, ui_open=1, ui_close=1, ui_error=1, checkpoint=1, mission_start=1, mission_ok=1, mission_fail=1,
     siren_die=2, cop_down=2, handcuffs=1, escaped=1, alarm_off=1)
 LOOPS = dict(siren=L_siren, siren_wail=L_siren_wail, car=L_car, tram=L_tram, fountain=L_fountain, crossing_loop=L_crossing, printer_loop=L_printer, skid=L_skid, car_alarm=L_alarm)
+# Keep the preview mix intact. Playback varies pitch on each hit.
+FOLEY = {"crash", "thump", "fall", "squeak", "chairs", "table", "printer", "coins"}
 def make(name, v=0):
+    if name in FOLEY:
+        x, rate = rdwav(Path(__file__).with_name("foley") / f"{name}.wav")
+        return sg.resample_poly(x, SR, rate)
     y, lv = (bin_ if name == "bin" else globals()[name])(v); y = filt(y, "hp", 35); e = np.abs(y); k = np.flatnonzero(e > e.max() * .004); y = y[max(0, k[0] - 40):k[-1] + 1]; y = fade(to_lufs(y, lv, ceil=.84), .0008, .012); return y
 def sheet(file, clips, loops, stereo=False, kbps=52):
     """clips {name: [array]}, loops {name: array}. One file with a click at 50 ms, loops get 60 ms of themselves on both sides."""
@@ -241,7 +225,17 @@ def sheet(file, clips, loops, stereo=False, kbps=52):
     for n, xs in clips.items():
         for x in xs: C.setdefault(n, []).append([round(pos / SR, 4), round(len(x) / SR, 4)]); put(x); put(np.zeros((secs(.09),) + ch))
     for n, x in loops.items(): k = secs(.06); put(x[-k:]); L[n] = [round(pos / SR, 5), round(len(x) / SR, 5)]; put(x); put(x[:k]); put(np.zeros((secs(.06),) + ch))
-    y = np.concatenate(parts); OUT.mkdir(parents=True, exist_ok=True); w = BUILD.parent / f"{file}.wav"; wav(w, y); ff("-i", w, "-c:a", "aac_at", "-b:a", f"{kbps}k", "-movflags", "+faststart", OUT / f"{file}.m4a")
+    y = np.concatenate(parts); OUT.mkdir(parents=True, exist_ok=True); w = BUILD.parent / f"{file}.wav"; wav(w, y)
+    # Keep the previous pack playable if AudioToolbox is unavailable.
+    with tempfile.TemporaryDirectory(dir=OUT) as tmp:
+        target = Path(tmp) / f"{file}.m4a"
+        def encode(codec):
+            ff("-i", w, "-c:a", codec, "-b:a", f"{kbps}k", "-movflags", "+faststart", target)
+        try:
+            encode("aac_at")
+        except subprocess.CalledProcessError:
+            encode("aac")
+        target.replace(OUT / target.name)
     (OUT / f"{file}.json").write_text(json.dumps(dict(file=f"{file}.m4a", marker=.05, clips=C, loops=L), separators=(",", ":"))); print(f"{file}: {len(y) / SR:.0f} s, {(OUT / f'{file}.m4a').stat().st_size / 1e3:.0f} KB")
 if __name__ == "__main__":
     a = [x for x in sys.argv[1:] if not x.startswith("-")]; BUILD.mkdir(parents=True, exist_ok=True); clips, loops = {}, {}; t0 = time.time()

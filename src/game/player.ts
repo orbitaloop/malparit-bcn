@@ -20,6 +20,8 @@ export class Player implements PlayerView {
   /** sideways slip speed, m/s, towards +left */ slip = 0; yawRate = 0; wobble = 0; suspF = 0; suspR = 0; vy = 0; pedal = 0; brakeAmt = 0; slope = 0; throttle = 0; airTime = 0
   onCrash?: (c: CrashCause, impact: number, nx: number, nz: number) => void; onLand?: (v: number) => void; onKerb?: (v: number, up: boolean) => void; onScrape?: (v: number) => void
   /** help for thumbs on glass (phones and tablets): gentler bars at speed, harder to throw off after a small hit. 0 = none, 1 = full */ assist = 0; /** seconds against a wall, and the side to leave it */ private wall = 0; private wallSide = 0
+  /** wedged between vehicles: how long, from where, and the seconds during which they let him through */ private wedge = 0; private touch = 0; private ax = 0; private az = 0; private ghost = 0
+  /** riding lesson: top speed in m/s, 0 = none */ limit = 0
   private kerbT = 0; private hopT = 0; private wobT = 0; private vF = 0; private vR = 0; private hf = 0; private hr = 0; private lastUp = 0; private cool = 0
   get kmh() { return Math.abs(this.speed) * 3.6 }
   setSpec(s: BikeSpec) { this.spec = s; this.kind = s.kind }
@@ -37,7 +39,7 @@ export class Player implements PlayerView {
     const canBoost = d.boost && d.throttle > .1 && this.energy > (this.boosting ? .01 : .12) && !this.airborne; this.boosting = canBoost
     this.energy = cl(this.energy + (canBoost ? -dt / (S.electric ? 9 : 7) : dt / (S.electric ? 11 : 7.5) * (d.throttle < .1 ? 1.6 : 1) * (d.brake > .1 && S.electric && this.speed > 2 ? 2.2 : 1)), 0, 1)
     // longitudinal
-    const vmax = (canBoost ? S.boostSpeed : S.topSpeed) / 3.6, v = this.speed; let a = 0
+    const vmax = Math.min(this.limit || Infinity, (canBoost ? S.boostSpeed : S.topSpeed) / 3.6), v = this.speed; let a = 0
     if (!this.airborne) {
       if (d.throttle > 0) { const k = v / vmax; a += d.throttle * S.accel * (canBoost ? 1.55 : 1) * (k < 1 ? 1 - k ** 5 : -Math.min(1.2, (k - 1) * 4)) * (v < -.2 ? 2 : 1) }
       else a -= Math.sign(v) * Math.min(Math.abs(v) / dt, .22 + .0045 * v * v)
@@ -47,7 +49,7 @@ export class Player implements PlayerView {
     }
     this.brakeAmt = d.brake; this.pedal = d.throttle > .05 && !this.airborne ? 1 : 0
     // steering: bars follow the input, limited by what the tyres hold
-    const av = Math.abs(v), latMax = mu * G * (d.handbrake ? .72 : 1.05), dMax = cl(Math.atan(wb * latMax / Math.max(av * av, .5)), 0, .62) , wob = Math.sin(this.wobT * 17) * this.wobble * .10; this.wobT += dt; this.wobble = Math.max(0, this.wobble - dt * (.75 + S.stability) * (1 + .6 * help))
+    const av = Math.abs(v), latMax = mu * G * (d.handbrake ? 1.12 : 1.05), dMax = cl(Math.atan(wb * latMax / Math.max(av * av, .5)), 0, .62) , wob = Math.sin(this.wobT * 17) * this.wobble * .10; this.wobT += dt; this.wobble = Math.max(0, this.wobble - dt * (.75 + S.stability) * (1 + .6 * help))
     const calm = 1 - help * .24 * cl((av - 4) / 6, 0, 1), tgt = d.steer * calm * Math.min(dMax, Math.atan(wb * S.turnRate / Math.max(av, 1.0))) + wob * (1 - .35 * help); this.steerAngle += (tgt - this.steerAngle) * (1 - Math.exp(-(9 + 5 * S.stability) * calm * dt))
     let yr = av < .05 ? 0 : v * Math.tan(this.steerAngle) / wb
     // almost stopped, against a tree or a wall: a foot on the ground and the bike swings round, nobody stays stuck between two bins
@@ -55,9 +57,9 @@ export class Player implements PlayerView {
     // thumbs on glass: whoever keeps the throttle against a wall without steering is turned along it, always by the same side
     if (help && d.throttle > .3 && av < 1.1 && this.wall > .35 && Math.abs(d.steer) < .15) yr += this.wallSide * 1.5 * help * (1 - av / 1.1); this.wall = Math.max(0, this.wall - dt * .5); if (!this.wall) this.wallSide = 0
     // slide: handbrake kicks the rear out, then grip pulls it back
-    const hb = d.handbrake && !this.airborne && av > 2.2; if (hb) { yr *= 1.55; this.speed -= Math.sign(v) * Math.min(av, 2.6 * dt); this.slip += -yr * v * .42 * dt } const slipA = Math.abs(this.slip); this.skidding = !this.airborne && (slipA > .9 || hb && av > 3 || d.brake > .9 && av > 5)
+    const hb = d.handbrake && !this.airborne && av > 2.2; if (hb) { yr *= 1.68; this.speed -= Math.sign(v) * Math.min(av, 2.6 * dt); this.slip += -yr * v * .42 * dt } const slipA = Math.abs(this.slip); this.skidding = !this.airborne && (slipA > .9 || hb && av > 3 || d.brake > .9 && av > 5)
     if (!this.airborne) this.slip -= Math.sign(this.slip) * Math.min(slipA, mu * G * (hb ? .38 : 1.1) * dt)
-    this.yawRate += (yr - this.yawRate) * (1 - Math.exp(-(this.airborne ? 1.5 : 16) * dt)); this.yaw += this.yawRate * dt; this.speed += a * dt; if (hb && slipA > 6.4 && av > 9 && this.cool < 0) { this.crash('curb', av * .5, 0, 0); return }
+    this.yawRate += (yr - this.yawRate) * (1 - Math.exp(-(this.airborne ? 1.5 : 16) * dt)); this.yaw += this.yawRate * dt; this.speed += a * dt; if (hb && slipA > 8.8 && av > 9 && this.cool < 0) { this.crash('curb', av * .5, 0, 0); return }
     const leanT = cl(Math.atan(v * this.yawRate / G), -.82, .82) + wob * 1.5; this.lean += (leanT - this.lean) * (1 - Math.exp(-9 * dt))
     // move
     const x0 = P.x, z0 = P.z, vx = s * this.speed + c * this.slip, vz = c * this.speed - s * this.slip; P.x += vx * dt; P.z += vz * dt
@@ -68,7 +70,10 @@ export class Player implements PlayerView {
       if (vn > 0) { if (vn > 8 + S.stability + help * 1.1 && this.cool < 0) { this.crash('wall', vn, h.nx, h.nz); return } this.resolve(vx, vz, h.nx, h.nz, vn, .18); if (vn > .8) this.onScrape?.(vn) }
     }
     // vehicles: glance off, or fly over the bonnet
-    if (w.bodies) for (const o of [wb * .5 + .15, -wb * .4]) { const h = w.bodies.circle(P.x + s * o, P.z + c * o, .27); if (!h) continue; const b = h.body, rx = vx - b.vx, rz = vz - b.vz, vn = -(rx * h.nx + rz * h.nz); P.x += h.nx * (h.depth + .004); P.z += h.nz * (h.depth + .004); if (o > 0) this.against(h.nx, h.nz, dt); if (vn <= 0) continue; b.onHit?.(vn, -(vx * h.nx + vz * h.nz)); if (vn > 7.2 + S.stability + help * 1.1 && this.cool < 0) { this.crash('car', vn, h.nx, h.nz); return } this.resolve(vx, vz, h.nx, h.nz, Math.max(0, -(vx * h.nx + vz * h.nz)), .16); const push = b.vx * h.nx + b.vz * h.nz; if (push > .4) this.bump(h.nx * push * .5, h.nz * push * .5, .5); if (vn > .8) { this.onScrape?.(vn); this.wobble = Math.min(1.4, this.wobble + vn * .10) } }
+    // pushing for a second against a vehicle without getting anywhere (a patrol parked on the player): slip past it. Walls stay solid
+    this.touch -= dt; this.ghost -= dt
+    if (d.throttle < .3 || this.touch < 0 || Math.hypot(P.x - this.ax, P.z - this.az) > 1) { this.wedge = 0; this.ax = P.x; this.az = P.z } else if ((this.wedge += dt) > 1.2) { this.wedge = 0; this.ghost = 2.5 }
+    if (w.bodies && this.ghost <= 0) for (const o of [wb * .5 + .15, -wb * .4]) { const h = w.bodies.circle(P.x + s * o, P.z + c * o, .27); if (!h) continue; this.touch = .3; const b = h.body, rx = vx - b.vx, rz = vz - b.vz, vn = -(rx * h.nx + rz * h.nz); P.x += h.nx * (h.depth + .004); P.z += h.nz * (h.depth + .004); if (o > 0) this.against(h.nx, h.nz, dt); if (vn <= 0) continue; b.onHit?.(vn, -(vx * h.nx + vz * h.nz)); if (vn > 7.2 + S.stability + help * 1.1 && this.cool < 0) { this.crash('car', vn, h.nx, h.nz); return } this.resolve(vx, vz, h.nx, h.nz, Math.max(0, -(vx * h.nx + vz * h.nz)), .16); const push = b.vx * h.nx + b.vz * h.nz; if (push > .4) this.bump(h.nx * push * .5, h.nz * push * .5, .5); if (vn > .8) { this.onScrape?.(vn); this.wobble = Math.min(1.4, this.wobble + vn * .10) } }
     let dead = false; w.solids(P.x, P.z, 1.6, (x, z, r, kind) => { if (dead) return; for (const o of [wb * .5, 0, -wb * .4]) { const dx = P.x + s * o - x, dz = P.z + c * o - z, q = Math.hypot(dx, dz), R = r + .22; if (q < R && q > 1e-4) { const nx = dx / q, nz = dz / q, vn = -(vx * nx + vz * nz); P.x += nx * (R - q); P.z += nz * (R - q); if (o > 0) this.against(nx, nz, dt); if (vn > 7.4 + S.stability + help * 1.1 && this.cool < 0) { dead = true; this.crash('prop', vn, nx, nz); return } if (vn > 0) { this.resolve(vx, vz, nx, nz, vn, .2); this.wobble = Math.min(1.4, this.wobble + vn * .12) } } } }); if (dead) return
     // squeezed between a car and a wall, nobody goes through the wall
     if (w.colliders.ray(x0, z0, P.x, P.z, P.y + .6) < 1) { P.x = x0; P.z = z0; this.speed *= .6; this.slip = 0 }

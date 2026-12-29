@@ -372,6 +372,37 @@ def guell(b):
         b.box((x0 + x1) / 2, -1, 1.6, x1 - x0, 3.6, .8, layer="rubble", c=RU); b.box((x0 + x1) / 2, 2.6, 1.6, x1 - x0, .9, 1.3, bottom=True, layer="trenc", c='#b0573c'); b.box((x0 + x1) / 2, 3.45, 1.6, x1 - x0, .25, .9, layer="trenc", c='#ded8c8')
         if q < 2:
             for x in np.arange(x0 + 3, x1 - 1, 5.6): b.panel(circ(x, 2.3, 1.05, b.pick(16, 8)), .25, on(2.0), w=.25, edge=True, layer="trenc", c='#ded8c8'); b.panel(circ(x, 2.3, .7, b.pick(12, 7)), 0, on(2.0), w=.27, layer="trenc", c='#a8412f')
+    # behind the gate, what everyone knows: the double stair and its dragon, the hall of columns, the wavy bench on top
+    WH = '#e6e0d0'; TRE = ['#c9a13a', '#3f6f8f', '#a8412f', '#5f8a5a', '#d8d2bf']
+    n = b.pick(16, 8, 4)
+    for k in range(n):
+        y = 6.0 * (k + 1) / n; z = -4.0 - 12.0 * (k + 1) / n
+        for x in (-4.2, 4.2): b.box(x, -2, z + 6.0 / n, 3.8, y + 2, 12.0 / n, layer="smooth", c='#cfc5ae')
+    for x0 in (-6.6, -1.9, 1.9, 6.6):             # the parapets, white with coloured pieces
+        b.tube([(x0, .9, -4), (x0, 7.0, -16)], .36, 6, layer="trenc", c=WH)
+    for k in range(b.pick(3, 3, 2)):              # the middle: basins stepping up
+        y = 1.0 + 1.9 * k; z = -5.5 - 3.9 * k; b.box(0, -2, z - 1.6, 3.2, y + 2, 3.6, layer="rubble", c=RU); b.box(0, y, z + .1, 3.4, .35, .4, layer="trenc", c=WH)
+    with b.at(0, 3.4, -9.0):                      # the dragon, head down, in blue, green and orange pieces
+        spine = [(0, 2.3, -2.2), (.25, 1.8, -1.2), (-.2, 1.2, -.2), (.15, .65, .8), (0, .35, 1.6), (0, .15, 2.2)]
+        b.tube(spine, [.12, .45, .7, .62, .5, .34], b.pick(10, 7, 5), layer="trenc", c='#3f8f9a')
+        b.tube([(x, y + r + .02, z) for (x, y, z), r in zip(spine[1:5], (.4, .62, .55, .42))], .13, 5, layer="trenc", c='#e08a2c')
+        b.ball(0, .2, 2.45, (.45, .28, .55), 10, 6, layer="trenc", c='#c9a13a')
+        for x, z in ((-.9, -.6), (.9, -.6), (-.8, .9), (.8, .9)): b.tube([(x * .4, 1.0 - z * .3, z), (x, .45 - z * .3, z + .2), (x * 1.15, .15 - z * .3, z + .55)], [.3, .2, .1], 6, layer="trenc", c='#5f8a5a')
+        for x in (-.24, .24): b.ball(x, .42, 2.55, (.11, .11, .11), 6, 4, layer="trenc", c='#c23a2e')
+    b.box(0, -6, -23.5, 28, 12, 15, layer="rubble", c=RU)                     # the terrace under the hall
+    for x in np.linspace(-11.6, 11.6, b.pick(8, 8, 5)):
+        for z in (-17.4, -21.4, -25.4, -29.4) if q == 0 else (-17.4, -29.4):
+            with b.at(x, 6.0, z): b.lathe([(.85, 0), (.62, .4), (.55, 5.0), (.9, 5.5)], b.pick(14, 8, 5), layer="smooth", c='#d9cdb0')
+    b.box(0, 11.4, -23.4, 28, 1.3, 15.4, bottom=True, layer="smooth", c='#d9cdb0')
+    m = b.pick(120, 60, 28)                       # the serpentine bench round the terrace above
+    def wave(u):
+        """along the front, down one side"""
+        return 14.0 * u, -16.0 + 1.0 * sin(u * 6 * pi)
+    front = [(wave(u)[0], 13.2, wave(u)[1]) for u in np.linspace(-1, 1, m)]
+    sides_ = [[(x * 14.0 + .9 * sin(t * 4 * pi), 13.2, -16.0 - 14.6 * t) for t in np.linspace(0, 1, m // 2)] for x in (-1, 1)]
+    for line in [front] + sides_:
+        b.tube(line, .55, b.pick(8, 6, 4), layer="trenc", c=WH)
+        for j, (x, y, z) in enumerate(line[::b.pick(4, 4, 3)]): b.ball(x, y + .42, z, (.34, .26, .34), 6, 4, layer="trenc", c=TRE[j % len(TRE)])
     if q < 2:                                    # iron gates with palm leaves
         for x in [s_ * v for s_ in (-1, 1) for v in np.arange(2.8, 6.7, .55)]: b.box(x, 0, 1.6, .07, 3.2, .07, layer="bronze", c='#3a4038')
         for y, s_ in [(y, s_) for y in (.3, 1.7, 3.1) for s_ in (-1, 1)]: b.box(s_ * 4.75, y, 1.6, 4.1, .08, .08, bottom=True, layer="bronze", c='#3a4038')

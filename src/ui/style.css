@@ -155,3 +155,40 @@
 .gf-try { display: flex; gap: .5em; margin-top: .9em } .gf-try i { flex: 1; padding: .55em .3em .42em; text-align: center; font: 400 1.35em/1 Retol, sans-serif; white-space: nowrap; background: #29241e1f; color: var(--mut) } .gf-try .ko { background: #b3261e; color: #fff6e6 } .gf-try .ok { background: #e3b23c; color: var(--ink) } .gf-try .top { background: #2f7d4a; color: #fff6e6 } .gf-tx .acc { color: var(--acc) } .gf-go .gf-m { margin-right: auto; align-self: center; font: 600 1.2em/1.2 AvisC, sans-serif }
  .gf { width: 48em; max-width: calc(100% - 2em); display: flex; flex-direction: column; align-items: center } .gf .head { z-index: 1; padding: 1em 2.4em .75em } .gf .head b { font-size: 1.9em } .gf-in { width: 100%; margin-top: -1em; padding: 2.6em 2em 1.6em; display: grid; grid-template-columns: 14em 1fr; gap: 1.2em 1.8em; align-items: center; background: #ebe1cb url(/assets/ui/paper.webp); box-shadow: 0 .5em 1.5em #0008 } .gf-tile .tile { transform: rotate(-2deg); filter: drop-shadow(0 .4em .5em #0006) } .gf-tx > b { display: block; font: 400 2.1em/1.08 Rajola, serif; text-wrap: balance } .gf-tx em { display: block; margin-top: .1em; font: 400 3.4em/1 Retol, sans-serif; color: var(--acc) } .gf-tx p { margin-top: .5em !important; font-size: 1.2em; line-height: 1.3; text-wrap: pretty } .gf-tx .gf-m { font: 600 1.25em/1.25 AvisC, sans-serif } #ui .gf-tx .go { margin-top: .7em } .gf-go { grid-column: 1 / 3; display: flex; justify-content: flex-end; gap: .7em }
 .al-go { display: flex; flex-wrap: wrap; justify-content: center; gap: .5em; margin: .8em 0 .9em } .al-note .al-go .go { margin: 0 } .r-duel { margin-top: .6em; font: 600 1.35em/1.1 AvisC, sans-serif; color: var(--mut) } .r-duel.won { color: var(--acc) } #ui .r-again .dare { margin-left: .9em; padding: .5em .85em .45em; border: 0; background: var(--ink); color: var(--bone) } @media (hover: hover) { #ui .r-again .dare:hover { background: var(--acc); color: #fff6e6 } }
+
+/* first rides (intro.ts): lesson at the top, apprentice goal where the job notice goes, a call where a job is offered */
+.intro { position: absolute; inset: 0 } .coach, .goalchip { position: absolute; opacity: 0; visibility: hidden; transition: opacity .2s, transform .22s cubic-bezier(.2,.9,.3,1.2), visibility 0s .2s }
+.coach.on, .goalchip.on { opacity: 1; visibility: visible; transition: opacity .15s, transform .22s }
+.coach { left: 50%; top: 2.2em; width: 34em; margin-left: -17em; transform: translateY(-1em) } .coach.on { transform: none } .coach.drop .c-in { animation: slap .26s }
+.c-in { padding: 1em 1.6em .9em; text-align: center; background: #ebe1cb url(/assets/ui/paper.webp); box-shadow: 0 .45em 1.2em #0007; transform: rotate(-.4deg) } .coach .c-k, .goalchip .c-k { display: block; font-size: 1.1em; color: var(--mut) }
+.c-in > b { display: block; font: 400 3em/1 Retol, sans-serif; margin: .08em 0 .18em } .c-in p { font-size: 1.45em; line-height: 1.55; text-wrap: balance } .c-keys { display: inline-flex; gap: .25em; margin: 0 .15em; vertical-align: baseline }
+#ui .coach kbd { transition: transform .06s } #ui .coach .c-keys kbd.dn { background: var(--acc); color: #fff6e6; transform: translateY(.14em); border-bottom-width: .07em }
+.c-bar { height: .55em; margin: .7em 0 .3em; background: #29241e22 } .c-bar i { display: block; height: 100%; background: var(--acc); transform: scaleX(0); transform-origin: 0 50% } .coach.ok .c-bar i { background: #2f7d4a } .coach.ok .c-in > b { color: #2f7d4a } .coach.ok .c-in > b::after { content: ' ✓' }
+#ui .c-skip, #ui .c-later { display: inline-flex; gap: .5em; align-items: center; pointer-events: auto; font: 600 1.05em/1 AvisC, sans-serif; color: var(--mut); cursor: pointer } #ui .c-later { margin-left: auto; font-size: 1em } .intro .call { position: absolute }
+ #ui .call .o-go { margin-left: 0 } .call .o-in { pointer-events: auto }
+.goalchip { left: 2.6em; top: 2.4em; width: 19em; padding: .8em 1.1em .7em; background: var(--bone); border-left: .32em solid var(--acc); box-shadow: 0 .35em .9em #0006; transform: translateX(-1.5em) } .goalchip.on { transform: none } .goalchip b { display: block; font: 600 1.45em/1.15 AvisC, sans-serif; margin: .12em 0 } .goalchip .g-n { font: 600 1.15em/1 AvisC, sans-serif; color: var(--acc) } .goalchip.pop { animation: comboHit .3s }
+#ui.is-touch .coach { top: .6em; width: 26em; margin-left: -13em; font-size: .8em } #ui.is-touch .goalchip { left: 14em; top: .6em; width: 17em; font-size: .72em } #ui.is-touch .call { bottom: .6em; font-size: .68em }
+
+.title-s .stand { height: 33em }
+#ui .title-s .stand > .arr { align-self: flex-end; margin-bottom: 1.4em }
+.is-touch .whose > b { bottom: 1.5em; font-size: 1.1em }
+.title-s .stand .bike { position: relative; align-self: stretch; flex: 1; min-width: 0 }
+.mq { position: absolute; left: 50%; bottom: 0; height: 100%; aspect-ratio: 9 / 8; max-width: 100%; transform: translateX(-50%) }
+.mq canvas { display: block; width: 100%; height: 100%; opacity: 0; transition: opacity .2s }
+.bike.live .mq canvas { opacity: 1 }
+.bike.live > img { visibility: hidden }
+.whose { position: absolute; left: var(--x, 50%); top: var(--y, 20%); width: 0; height: 0; opacity: 0; transition: opacity .2s; z-index: 2 }
+.whose.on { opacity: 1 }
+#ui .whose .arr { position: absolute; top: -2.2em; font-size: .82em; pointer-events: auto }
+#ui .whose .arr.l { right: 6.4em }
+#ui .whose .arr.r { left: 6.4em }
+.whose > b { position: absolute; bottom: 4.2em; left: 0; transform: translateX(-50%); white-space: nowrap; padding: .25em .7em; background: var(--ink); color: var(--bone); font-size: 1.3em }
+.is-touch .title-s .stand { height: min(27em, 72%) }
+#ui .calling .plaque, #ui.calling .plaque { visibility: hidden }
+/* desktop: the buttons of the phone, small, at the bottom */
+#ui .deskbar { position: absolute; left: 50%; bottom: .7em; transform: translateX(-50%); display: none; gap: .35em; pointer-events: auto; white-space: nowrap }
+#ui .deskbar.on { display: flex }
+#ui .deskbar button { display: flex; align-items: center; gap: .45em; padding: .35em .7em; border: 0; border-radius: .3em; background: rgb(38 33 28 / .72); color: #f4efe3; font: inherit; font-size: .8em; cursor: pointer }
+#ui .deskbar button:hover { background: rgb(38 33 28 / .95) }
+#ui .deskbar b { font-weight: 600 }
+#ui .deskbar kbd { font-size: .85em }

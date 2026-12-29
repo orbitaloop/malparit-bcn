@@ -53,6 +53,12 @@ const patchLight = (f: string) => f.replace('#include <lights_physical_pars_frag
 interface TreeChunk { i: number; j: number; s: number; n: number; done: boolean; f: number }
 /** Phone: the far mesh holds only the trees of the chunks around, the nearest first, instead of the 80 000 of the city, drawn twice per picture. Refreshed every PACK metres */
 const PACK = 90, CAST = 150
+/** the records of trees.bin (6 bytes each) without the felled ones, in the same order */
+function thin(bin: ArrayBuffer, felled: (x: number, z: number) => boolean) {
+  const dv = new DataView(bin), a = new Uint8Array(bin), out = new Uint8Array(bin.byteLength); let n = 0
+  for (let o = 0; o + 6 <= bin.byteLength; o += 6) if (!felled(dv.getInt16(o, true) / 10, dv.getInt16(o + 2, true) / 10)) { out.set(a.subarray(o, o + 6), n); n += 6 }
+  return out.buffer.slice(0, n)
+}
 export class Trees {
   readonly group = new THREE.Group(); readonly count: number; models: TreeModel[]; ready = false
   /** 12 floats per tree, sorted by chunk */ data!: Float32Array; readonly species: Uint8Array; readonly chunks = new Map<string, TreeChunk>()
@@ -71,8 +77,9 @@ export class Trees {
     this.models.forEach(m => this.sets.push({ lod0: new InstSet(this.group, m.lod[0], mats[0], cull, { layout: LAY, cap: 32, cast: LITE ? [] : [0], depth: dep }), lod1: new InstSet(this.group, m.lod[1], mats[1], cull, { layout: LAY, cap: 128, cast: LITE ? [0] : [1, 2], depth: dep }) }))
     this.farMesh(); this.ready = true
   }
-  static async load(ctx: Ctx, ground: CityGround, cull: ViewCull, data: string, assets: string) {
-    const bin = await readBin(data + 'trees.bin'), base = assets + 'nature/', S = CARD, g = new OffscreenCanvas(S, S).getContext('2d', { willReadFrequently: true })!, read = (b: ImageBitmap, l: number) => { g.clearRect(0, 0, S, S); g.drawImage(b, 0, -l * S); return g.getImageData(0, 0, S, S).data }
+  static async load(ctx: Ctx, ground: CityGround, cull: ViewCull, data: string, assets: string, felled?: (x: number, z: number) => boolean) {
+    let bin = await readBin(data + 'trees.bin'); if (felled) bin = thin(bin, felled)
+    const base = assets + 'nature/', S = CARD, g = new OffscreenCanvas(S, S).getContext('2d', { willReadFrequently: true })!, read = (b: ImageBitmap, l: number) => { g.clearRect(0, 0, S, S); g.drawImage(b, 0, -l * S); return g.getImageData(0, 0, S, S).data }
     /** one layer after the other: colour + alpha of a second picture. Image rows go downwards, card v goes upwards */
     const strip = (rgb: string, alpha: string | null, srgb: boolean) => inTurn(async () => {
       const b = await decode(small(base + rgb)), al = alpha ? await decode(small(base + alpha)) : null, L = b.height / S, T = layerTexture(ctx.renderer, S, L, { srgb, anisotropy: 4 }), o = new Uint8Array(S * S * 4), w = S * 4

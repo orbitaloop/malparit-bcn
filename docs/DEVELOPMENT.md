@@ -4,7 +4,7 @@
 
 ## Test parameters
 
-`/?play=1` skips the title. `hour=17.5`, `x= z= yaw=` (metres from Plaça de Catalunya, x east, z south), `q=low|medium|high|ultra`. `no=` leaves modules out: b buildings, s street furniture and trees, a people and traffic, u interface, n sound. `ai=` leaves parts of the street life out: p people, t traffic, k parked vehicles, g police, c cycles. `nowarm` skips the preparation of the shaders. `lite=1` plays the phone version on a computer, `ease=0..3` forces a comfort step (see below).
+`/?play=1` skips the title and the riding lesson (add `lesson=1` to keep it). The first rides are scripted in `src/ui/intro.ts`: lesson, five goals, then calls. The title screen photographs the chosen character (`src/actors/costumes.ts`) on the chosen ride (`src/ui/preview.ts`). `hour=17.5`, `x= z= yaw=` (metres from Plaça de Catalunya, x east, z south), `q=low|medium|high|ultra`. `no=` leaves modules out: b buildings, s street furniture and trees, a people and traffic, u interface, n sound. `ai=` leaves parts of the street life out: p people, t traffic, k parked vehicles, g police, c cycles. `nowarm` skips the preparation of the shaders. `lite=1` plays the phone version on a computer, `ease=0..3` forces a comfort step (see below).
 
 The daily challenge (`src/game/day.ts`, `src/ui/daily.ts`) is worked out from the date: job, vehicle and hour, no server. Traffic and passers-by still differ from one ride to the next. A try is spent at the start. Changing the lists or the draw changes the challenge of the day for whoever has the new version.
 

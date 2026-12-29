@@ -12,7 +12,7 @@ let failed = false
 trackPage({ lang: document.documentElement.lang })
 /** says it on the loading wall, in the language of the player (index.html) */
 const fail = (k: 'gl' | 'net' | 'lost') => { if (!failed) { failed = true; track('game_fail', { reason: k }) } const w = document.getElementById('boot') ?? wall0; if (w) w.style.display = ''; (window as any).__fail?.(k) }
-/** A phone takes the graphics memory back while the game waits behind another app, sometimes half an hour later: that is not a failure, so the page starts again when the player returns, with his progress.
+/** A phone takes the graphics memory back while the game waits behind another app, sometimes half an hour later: that is not a failure, so the page starts again when the player returns, where he had stopped.
  *  Some phones only say it once the page is back, hence the few seconds. Twice in a minute, or while riding: the wall with its button */
 let seen = document.hidden ? Infinity : -Infinity; document.addEventListener('visibilitychange', () => { seen = document.hidden ? Infinity : performance.now() })
 function lost() {
@@ -25,7 +25,9 @@ for (const ms of [250, 500, 1000, 2000, 3000]) { const g = document.createElemen
 const files = fastFiles()
 let game!: Game; try { game = new Game(app) } catch (e) { fail('gl'); throw e }
 (window as any).game = game; attachAnalytics(game); game.engine.renderer.domElement.addEventListener('webglcontextlost', () => lost())
-const at = P.has('x') ? { x: n('x', 0), z: n('z', 0), yaw: n('yaw', 45) * Math.PI / 180 } : undefined; if (P.has('hour')) game.hour = n('hour', 19)
+// otherwise where the player left off last time (ui/index.ts writes it). The riding lesson keeps its own street
+const left = () => { try { const d = JSON.parse(localStorage.getItem('malparit.save') ?? ''), a = d.at; return d.intro?.lesson && [a?.x, a?.z, a?.yaw].every(Number.isFinite) ? { x: a.x as number, z: a.z as number, yaw: a.yaw as number } : undefined } catch { return undefined } }
+const at = P.has('x') ? { x: n('x', 0), z: n('z', 0), yaw: n('yaw', 45) * Math.PI / 180 } : left(); if (P.has('hour')) game.hour = n('hour', 19)
 const mods: Record<string, () => Promise<any>> = { ...import.meta.glob('./ai/index.ts'), ...import.meta.glob('./game/sound.ts'), ...import.meta.glob('./ui/index.ts') }
 const list = ([['./ai/index.ts', 'a'], ['./game/sound.ts', 'n'], ['./ui/index.ts', 'u']] as const).filter(([k, l]) => mods[k] && !no.includes(l))
 const play = P.has('play'), BASE = import.meta.env.BASE_URL

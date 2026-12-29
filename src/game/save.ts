@@ -6,9 +6,11 @@ export interface MissionRecord { wins: number; tries: number; /** best score, me
 /** a try of the daily challenge: seconds or per cent, then seconds. null = failed or left */ export type DayTry = [value: number, secs: number] | null
 export interface SaveData {
   v: number; money: number; insults: Record<string, HeardInsult>; places: Record<string, number>; missions: Record<string, MissionRecord>
+  /** first rides (src/ui/intro.ts): lesson passed, its euros paid, apprentice goal reached, progress, seconds ridden since */ intro?: { lesson: boolean; paid?: boolean; step: number; count: number; rode: number; called?: boolean }
   /** best descent: positions every .2 s, decimetres [x, z, yaw*100 ...] */ ghost?: { time: number; route: string; p: number[] }
+  /** where to start next time: metres, rad */ at?: { x: number; z: number; yaw: number }
   stats: { metres: number; falls: number; peds: number; near: number; fines: number; answers: number; bestCombo: number }
-  vehicle: string; camera?: string; paint: Record<string, string>; owned: string[]; /** first ride hints already shown */ hints: string[]; /** last day the bar tipped somebody who shared */ tipped?: string
+  /** who rides, see actors/costumes.ts */ rider?: string; vehicle: string; camera?: string; paint: Record<string, string>; owned: string[]; /** first ride hints already shown */ hints: string[]; /** last day the bar tipped somebody who shared */ tipped?: string
   /** daily challenge: number of the day, tries, days in a row, last day done */ daily?: { n: number; tries: DayTry[]; streak: number; last: number }
 }
 const fresh = (): SaveData => ({ v: SAVE_VERSION, money: 20, insults: {}, places: {}, missions: {}, stats: { metres: 0, falls: 0, peds: 0, near: 0, fines: 0, answers: 0, bestCombo: 0 }, vehicle: 'bici', paint: {}, owned: [], hints: [] })

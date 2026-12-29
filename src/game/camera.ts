@@ -14,6 +14,8 @@ interface Loose { near(x: number, z: number, r: number): { kind: string; x: numb
 export class ChaseCamera {
   mode: CamMode = 'chase'; shake = 0; private yaw = 0; private pitch = .16; private oy = 0; private op = 0; private dist = 3.6; private h = 0; private fov = 60; private t = 0; private look = new THREE.Vector3(); private side = 0; private first = true; reduced = false
   /** set by the game when the street furniture is ready */ loose?: Loose
+  /** a sight worth looking up at, while the rider is nearly stopped before it */ gaze: THREE.Vector3 | null = null; private gazeK = 0; private sight = new THREE.Vector3()
+  /** where a sight has no room around it: how high the camera climbs to take it in, m (0 = stays on the arm) */ crane = 0; private up = 0; private lift = 0; private vista = new THREE.Vector3()
   // slide around obstacles: offset to the left of the arm and its speed (critically damped spring)
   private slide = 0; private slideV = 0; private lo = 0; private hi = 0; private cut = 0; private cap = 0; private roof = 99; private dip = 0; private shades: number[] = []; private distV = 0; private yawV = 0; private lead = 0; private tx = 0; private ty = 0; private tz = 0; private jx = 0; private jy = 0; private jz = 0; private n = 0
   // the arm between the rider and the camera, shared with the callbacks (nothing is allocated per frame)
@@ -73,6 +75,22 @@ export class ChaseCamera {
     const w = this.dist / want, x = tx + ex * w, z = tz + ez * w, g = this.city.height(x, z); let y = this.h + Math.sin(pt) * this.dist + Math.max(0, 1 - w) * .55
     // over the roofs of the cars, under the parasols
     this.cap = this.first ? 0 : damp(this.cap, Math.max(0, over - y), 7, dt); y += this.cap; if (this.roof < 9 && this.op < .5) { const m = g + this.roof; this.dip = damp(this.dip, Math.max(0, y - m), 6, dt) } else this.dip = damp(this.dip, 0, 3, dt); y = Math.max(y - this.dip, g + .32); c.position.set(x + s * n(1.1), y + s * n(1.7), z + s * n(.9))
-    this.look.set(tx + sy * (1.2 + 2.2 * k), this.h + .10 - Math.max(0, this.op) * .2 - s * n(2.1), tz + cy * (1.2 + 2.2 * k)); const r = this.reduced ? 0 : p.lean * .16; c.up.set(cy * Math.sin(r), Math.cos(r), -sy * Math.sin(r)); c.lookAt(this.look); this.first = false
+    this.look.set(tx + sy * (1.2 + 2.2 * k), this.h + .10 - Math.max(0, this.op) * .2 - s * n(2.1), tz + cy * (1.2 + 2.2 * k)); const r = this.reduced ? 0 : p.lean * .16; c.up.set(cy * Math.sin(r), Math.cos(r), -sy * Math.sin(r))
+    // the eyes go up to the monument, not so far that the rider leaves the picture, and come down again when riding off or looking around
+    const g_ = this.gaze, up = !!g_ && !fall && v < 3 && input.lookActive <= 0; this.gazeK = damp(this.gazeK, up ? 1 : 0, up ? 1.6 : 4, dt); if (g_) this.sight.copy(g_)
+    if (this.gazeK > .01) {
+      const a = this.look.x - c.position.x, b = this.look.z - c.position.z, flat = Math.hypot(a, b) || 1, qx = this.sight.x - c.position.x, qz = this.sight.z - c.position.z, far = Math.hypot(qx, qz) || 1
+      if (a * qx + b * qz > .5 * flat * far) { const low = (this.look.y - c.position.y) / flat, high = Math.min(Math.tan(.34), (this.sight.y - c.position.y) / far); if (high > low) this.look.y += (high - low) * flat * this.gazeK }
+    }
+    // no room to step back: the camera climbs above the rider, over the trees and roofs, and comes down as soon as the bike moves
+    const lifting = !!g_ && this.crane > 0 && !fall && v < 2 && input.lookActive <= 0; this.up = damp(this.up, lifting ? 1 : 0, lifting ? 1.3 : 3.5, dt); if (lifting) this.lift = this.crane
+    if (this.up > .002) {
+      const e = this.up * this.up * (3 - 2 * this.up), P = p.pos, qx = P.x - this.sight.x, qz = P.z - this.sight.z, far = Math.hypot(qx, qz) || 1, ux = qx / far, uz = qz / far, high = P.y + this.lift
+      // under the roofs it must not back into a house
+      let back = this.lift * .55; if (this.lift < 22) back *= Math.max(0, Math.min(1, this.city.colliders.ray(P.x, P.z, P.x + ux * back, P.z + uz * back, P.y + 2)) - .1)
+      this.vista.set(P.x + ux * back, high, P.z + uz * back); c.position.lerp(this.vista, e)
+      this.vista.copy(this.sight); this.vista.y = Math.min(this.sight.y, P.y + this.lift * .6); this.look.lerp(this.vista, e)
+    }
+    c.lookAt(this.look); this.first = false
   }
 }

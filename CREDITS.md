@@ -6,6 +6,7 @@ The **code** is under the [MIT licence](LICENSE). The files that come from open 
 | --- | --- | --- |
 | `src/`, `dev/`, `tools/`, `pipeline/` (scripts) | code | MIT |
 | `public/data/` (all files except the two lines below) | the city: streets, shops, street furniture, places | derived from OpenStreetMap, [ODbL 1.0](https://opendatacommons.org/licenses/odbl/1-0/), [© OpenStreetMap contributors](https://www.openstreetmap.org/copyright) |
+| public bike stations inside `public/data/street.json` | names are not kept, only places and sizes | Bicing station feed, Ajuntament de Barcelona ([Open Data BCN](https://opendata-ajuntament.barcelona.cat), CC BY 4.0); the merged file is under ODbL 1.0 |
 | `public/data/buildings.*` | footprints, floors, years | derived from data of the Dirección General del Catastro, see below |
 | `public/data/terrain.bin` | terrain | Obra derivada de MDT05, [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/) [scne.es](https://www.scne.es) |
 | `public/data/trees.bin` | street trees | Ajuntament de Barcelona, [Open Data BCN](https://opendata-ajuntament.barcelona.cat), CC BY 4.0, merged with trees and woods of © OpenStreetMap contributors: the merged file is under ODbL 1.0 |
