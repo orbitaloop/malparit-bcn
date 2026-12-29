@@ -182,6 +182,11 @@
 #ui .whose .arr { position: absolute; top: -2.2em; font-size: .82em; pointer-events: auto }
 #ui .whose .arr.l { right: 6.4em }
 #ui .whose .arr.r { left: 6.4em }
+/* phone: closer to the head, off the buttons of the right column */
+#ui.is-touch .whose .arr.l { right: 2.4em } #ui.is-touch .whose .arr.r { left: 2.4em }
+/* small phone: the empty sides of the picture may overflow, the rider is never squeezed */
+.is-touch .mq { max-width: none; pointer-events: none }
+@media (max-height: 599px) { .is-touch .mq { height: 78%; transform: translateX(-58%) } }
 .whose > b { position: absolute; bottom: 4.2em; left: 0; transform: translateX(-50%); white-space: nowrap; padding: .25em .7em; background: var(--ink); color: var(--bone); font-size: 1.3em }
 .is-touch .title-s .stand { height: min(27em, 72%) }
 #ui .calling .plaque, #ui.calling .plaque { visibility: hidden }
