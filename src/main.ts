@@ -8,14 +8,23 @@ import { loadCharData } from './actors/chars-skel'
 import { Game } from './game/game'
 const app = document.getElementById('app')!, bar = document.getElementById('bar'), P = new URLSearchParams(location.search), n = (k: string, d: number) => P.has(k) ? +P.get(k)! : d, no = P.get('no') ?? '', boot0 = performance.now()
 let failed = false
+/** the loading wall is hidden, then taken away: a failure during the ride brings it back */ const wall0 = document.getElementById('boot')
 trackPage({ lang: document.documentElement.lang })
 /** says it on the loading wall, in the language of the player (index.html) */
-const fail = (k: 'gl' | 'net' | 'lost') => { if (!failed) { failed = true; track('game_fail', { reason: k }) } (window as any).__fail?.(k) }
+const fail = (k: 'gl' | 'net' | 'lost') => { if (!failed) { failed = true; track('game_fail', { reason: k }) } const w = document.getElementById('boot') ?? wall0; if (w) w.style.display = ''; (window as any).__fail?.(k) }
+/** A phone takes the graphics memory back while the game waits behind another app, sometimes half an hour later: that is not a failure, so the page starts again when the player returns, with his progress.
+ *  Some phones only say it once the page is back, hence the few seconds. Twice in a minute, or while riding: the wall with its button */
+let seen = document.hidden ? Infinity : -Infinity; document.addEventListener('visibilitychange', () => { seen = document.hidden ? Infinity : performance.now() })
+function lost() {
+  let last = 0; try { last = +(sessionStorage.getItem('mp.again') ?? 0) } catch { /* private window */ } if (performance.now() - seen > 5000 || Date.now() - last < 60000) return fail('lost')
+  const again = () => { if (document.hidden) return; document.removeEventListener('visibilitychange', again); try { sessionStorage.setItem('mp.again', String(Date.now())) } catch { return fail('lost') } track('game_again', {}, true); location.reload() }
+  document.addEventListener('visibilitychange', again); again()
+}
 // Safari on iPhone sometimes refuses the first 3D context of a page, while it starts: ask again for a few seconds before giving up
 for (const ms of [250, 500, 1000, 2000, 3000]) { const g = document.createElement('canvas').getContext('webgl2'); if (g) { g.getExtension('WEBGL_lose_context')?.loseContext(); break } await new Promise(r => setTimeout(r, ms)) }
 const files = fastFiles()
 let game!: Game; try { game = new Game(app) } catch (e) { fail('gl'); throw e }
-(window as any).game = game; attachAnalytics(game); game.engine.renderer.domElement.addEventListener('webglcontextlost', () => fail('lost'))
+(window as any).game = game; attachAnalytics(game); game.engine.renderer.domElement.addEventListener('webglcontextlost', () => lost())
 const at = P.has('x') ? { x: n('x', 0), z: n('z', 0), yaw: n('yaw', 45) * Math.PI / 180 } : undefined; if (P.has('hour')) game.hour = n('hour', 19)
 const mods: Record<string, () => Promise<any>> = { ...import.meta.glob('./ai/index.ts'), ...import.meta.glob('./game/sound.ts'), ...import.meta.glob('./ui/index.ts') }
 const list = ([['./ai/index.ts', 'a'], ['./game/sound.ts', 'n'], ['./ui/index.ts', 'u']] as const).filter(([k, l]) => mods[k] && !no.includes(l))
