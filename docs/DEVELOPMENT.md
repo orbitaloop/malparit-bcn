@@ -25,6 +25,7 @@ The browser tests go through `tools/shot.mjs`, which starts Chrome with the real
 | the same with `police`, `driver` | chases one by one; an officer who leaves the car, comes back and drives again |
 | the same with `jobs` | the nine jobs played to the end in full traffic, by a good or a beginner rider |
 | the same with `route`, `camera`, `assist` | the GPS never cuts through the blocks; nothing hides the rider; the help given to phone players |
+| the same with `rambla` | how many people are on the Rambla, and that one can still ride through them (its line, its width and its crowd are in `src/ai/zones.ts`) |
 | the same with `longride` | six minutes across the city, one line per minute: memory and everything that looks wrong |
 | `tools/t_nan.sh`, `tools/t_where.sh` | one invalid pixel stays one pixel; no invalid pixel while riding |
 | `tools/t_long.sh` | long ride: speed, memory, draw calls |

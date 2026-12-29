@@ -2,6 +2,7 @@
 import type { CityGraph } from '../game/api'
 import type { City } from '../game/city'
 import { clamp } from './env'
+import { rambla, RAMBLA_W } from './zones'
 export const SIDE = 0, CROSS = 1, PED = 2, PATH = 3
 const G = 40, key = (x: number, z: number) => (Math.floor(x / G) + 2048) * 4096 + Math.floor(z / G) + 2048
 export class Walk {
@@ -11,12 +12,14 @@ export class Walk {
   /** quantity of life of each segment, 0 when there is nothing to walk on */ readonly len: Float32Array
   constructor(g: CityGraph, private city: City) {
     const N = g.walk.nodes, E = g.walk.edges, n = this.n = N.length, m = this.m = E.length; this.X = new Float32Array(n); this.Z = new Float32Array(n); for (let i = 0; i < n; i++) { this.X[i] = N[i][0]; this.Z[i] = N[i][1] }
-    this.A = new Int32Array(m); this.B = new Int32Array(m); this.K = new Uint8Array(m); this.L = new Float32Array(m); this.DX = new Float32Array(m); this.DZ = new Float32Array(m); this.wl = new Float32Array(m).fill(NaN); this.wr = new Float32Array(m).fill(NaN); this.len = new Float32Array(m); this.shut = new Uint8Array(m); this.off = new Int32Array(n + 1)
+    this.A = new Int32Array(m); this.B = new Int32Array(m); this.K = new Uint8Array(m); this.L = new Float32Array(m); this.DX = new Float32Array(m); this.DZ = new Float32Array(m); this.wl = new Float32Array(m).fill(NaN); this.wr = new Float32Array(m).fill(NaN); this.len = new Float32Array(m); this.shut = new Uint8Array(m); this.wd = new Float32Array(m); this.off = new Int32Array(n + 1)
     for (let e = 0; e < m; e++) { const a = this.A[e] = E[e][0], b = this.B[e] = E[e][1]; this.K[e] = E[e][3]; const dx = this.X[b] - this.X[a], dz = this.Z[b] - this.Z[a], l = Math.hypot(dx, dz) || .01; this.L[e] = l; this.len[e] = l; this.DX[e] = dx / l; this.DZ[e] = dz / l; this.off[a + 1]++; this.off[b + 1]++; const h = key((this.X[a] + this.X[b]) / 2, (this.Z[a] + this.Z[b]) / 2); (this.cells.get(h) ?? this.cells.set(h, []).get(h)!).push(e) }
     for (let i = 0; i < n; i++) this.off[i + 1] += this.off[i]; const at = this.off.slice(0, n); this.adj = new Int32Array(m * 2); for (let e = 0; e < m; e++) { this.adj[at[this.A[e]]++] = e; this.adj[at[this.B[e]]++] = e }
   }
   /** segments under a monument: nobody walks through the Sagrada Familia */ readonly shut: Uint8Array
   block(polys: [number, number][][]) { for (const p of polys) { let x0 = 1e9, x1 = -1e9, z0 = 1e9, z1 = -1e9; for (const [x, z] of p) { x0 = Math.min(x0, x); x1 = Math.max(x1, x); z0 = Math.min(z0, z); z1 = Math.max(z1, z) } if ((x1 - x0) * (z1 - z0) < 60) continue; this.near((x0 + x1) / 2, (z0 + z1) / 2, Math.max(x1 - x0, z1 - z0) / 2 + 40, e => { for (const t of [.05, .5, .95]) { const x = this.X[this.A[e]] + this.DX[e] * this.L[e] * t, z = this.Z[this.A[e]] + this.DZ[e] * this.L[e] * t; let c = false; for (let i = 0, j = p.length - 1; i < p.length; j = i++) if ((p[i][1] > z) !== (p[j][1] > z) && x < (p[j][0] - p[i][0]) * (z - p[i][1]) / (p[j][1] - p[i][1]) + p[i][0]) c = !c; if (c) { this.shut[e] = 1; return } } }) } let n = 0; for (const s of this.shut) n += s; return n }
+  /** how far from the line people walk: the whole width of the Rambla, elsewhere 3.2 m */ private wd: Float32Array
+  wide(e: number) { return this.wd[e] ||= rambla((this.X[this.A[e]] + this.X[this.B[e]]) / 2, (this.Z[this.A[e]] + this.Z[this.B[e]]) / 2).d < RAMBLA_W ? 6.6 : 3.2 }
   /** pedestrian ground at this point? */
   ok(x: number, z: number) { const k = this.city.ground.code(x, z) & 15; return k === 2 || k === 5 || k === 6 || k === 7 }
   private measure(e: number) {

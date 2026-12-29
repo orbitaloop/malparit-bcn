@@ -2,12 +2,13 @@
 import * as THREE from 'three'
 import type { Crowd } from '../actors/crowd'
 import { ease } from '../core/ease'
+import { LITE } from '../core/ctx'
 import { hash32 } from '../core/rng'
 import { pickLang, type Archetype, type Lang } from '../game/insults'
 import { clamp, wrap, type Env } from './env'
 import { CROSS, PATH, PED, SIDE, type Walk } from './walk'
 import type { Signals } from './signals'
-import { crowdAt, insultArchetype, pickArchetype } from './zones'
+import { crowdAt, insultArchetype, pickArchetype, rambla, ramblaAt, RAMBLA_W } from './zones'
 /** WALK on the graph, KERB waits for the light, PAUSE short stop, STAY fixed place, MATE walks with a friend, DOLL owned by the ragdoll module, ANGRY after a shock, WATCH witness, ASIDE lets the bell pass, FREEZE too late, CTRL driven by somebody else (police, missions) */
 export const WALK = 0, KERB = 1, PAUSE = 2, STAY = 3, MATE = 4, DOLL = 5, ANGRY = 6, WATCH = 7, ASIDE = 8, FREEZE = 9, CTRL = 10, /** on a motorbike or a bike, moved by the traffic */ RIDE = 11
 export class Person {
@@ -21,6 +22,7 @@ const KIN: Record<string, string[]> = { tourist: ['student', 'party', 'skater', 
 interface Spot { k: 'bench' | 'bus'; x: number; z: number; yaw: number; used: boolean }
 const NATIVE: Record<string, Lang> = { emma: 'en', kevin: 'en', lars: 'de', kimberly: 'en' }
 const H = 2.4, HN = 2048, SG = 60, sk = (x: number, z: number) => (Math.floor(x / SG) + 2048) * 4096 + Math.floor(z / SG) + 2048
+/** how many more people there may be when the player is on the Rambla */ export const CROWDED = LITE ? 1.3 : 1.5
 export class People {
   readonly all: Person[] = []; private byId: (Person | undefined)[] = []; private pool: Person[] = []; private head = new Int32Array(HN); private nxt: Int32Array; max: number; /** ordinary people */ count = 0; /** people owned by others: riders, police, missions */ guests = 0; target = 0; /** waiting at a crossing */ readonly kerbs: Person[] = []; readonly stats = { people: 0, near: 0, spawned: 0, hidden: 0 }; /** everybody within 30 m of the player, renewed each frame */ readonly close: Person[] = []
   private spots = new Map<number, Spot[]>(); private spotL: Spot[] = []; private frame = 0; private fill = true; private tv = new THREE.Vector3(); /** set by the traffic: seconds before a vehicle reaches this point */ danger: (x: number, z: number) => number = () => 99; /** seats exist in the world */ seats = false
@@ -50,9 +52,11 @@ export class People {
   adopt(p: Person) { if (!p.on || !p.keep) return; p.keep = false; this.guests--; this.count++; p.clip = 'walk'; p.vw = 1.3; if (p.st !== DOLL) this.toWalk(p) }
   // ---- population
   private place(any: boolean): boolean {
-    const E = this.E, W = this.W, r = E.r, run = !any && E.speed > 3 && r() < .6, a = run ? Math.atan2(E.vz, E.vx) + r.range(-.5, .5) : r() * 6.283, d = run ? r.range(80, 160) : Math.pow(r(), .95) * 105, x = E.px + Math.cos(a) * d, z = E.pz + Math.sin(a) * d
+    const E = this.E, W = this.W, r = E.r, run = !any && E.speed > 3 && r() < .6, a = run ? Math.atan2(E.vz, E.vx) + r.range(-.5, .5) : r() * 6.283, d = run ? r.range(80, 160) : Math.pow(r(), .95) * 105; let x = E.px + Math.cos(a) * d, z = E.pz + Math.sin(a) * d
+    // on the Rambla the crowd is on the Rambla, not in the streets around it
+    const R = this.busy && r() < .8 ? ramblaAt(this.along + (run ? (this.down ? 1 : -1) * r.range(80, 160) : (r() < .65 ? 1 : -1) * (this.down ? 1 : -1) * Math.pow(r(), 1.35) * 110), r.range(-20, 20)) : null; if (R) { x = R.x; z = R.z }
     if (r() < .20) { const c = this.spots.get(sk(x, z)); if (c) { const s = c[Math.floor(r() * c.length)]; if (!s.used && this.free(s.x, s.z, any) && this.atSpot(s)) return true } }
-    let e = -1, n = 0; W.near(x, z, 12, q => { if (W.K[q] === CROSS || W.L[q] < 2) return; const w = W.L[q] * (W.K[q] === PED ? 2.4 : W.K[q] === PATH ? .45 : 1); if (r() * (n += w) < w) e = q }); if (e < 0) return false
+    let e = -1, n = 0; W.near(x, z, 12, q => { if (W.K[q] === CROSS || W.L[q] < 2) return; const w = W.L[q] * (R ? W.K[q] === PATH ? 3 : 1 : W.K[q] === PED ? 2.4 : W.K[q] === PATH ? .45 : 1); if (r() * (n += w) < w) e = q }); if (e < 0) return false
     const s = r() * W.L[e], from = r() < .5 ? W.A[e] : W.B[e]; this.carrot(e, from, s, r.range(-.5, .95)); const px = this.cx, pz = this.cz; if (!this.free(px, pz, any)) return false; if (r() > crowdAt(px, pz, E.game.hour, 1) / 1.1) return false
     if (r() < (any ? .85 : .65) && !E.los(E.px, E.pz, px, pz)) return false; const jog = (W.K[e] === PATH || W.K[e] === PED) && px > 1000 && pz > 0 ? 2.5 : 1, arch = pickArchetype(px, pz, E.game.hour, r, jog), yaw = Math.atan2(W.X[W.other(e, from)] - W.X[from], W.Z[W.other(e, from)] - W.Z[from]), u = r()
     if (u < .10 && arch !== 'runner') return this.group(px, pz, arch, r.chance(.35) ? 3 : 2)
@@ -69,7 +73,8 @@ export class People {
   private group(x: number, z: number, arch: string, n: number) { const r = this.E.r, a0 = r() * 6.28; let first: Person | null = null; for (let k = 0; k < n; k++) { const a = a0 + k / n * 6.28 + r.range(-.15, .15), d = n === 2 ? .48 : .68, gx = x + Math.sin(a) * d, gz = z + Math.cos(a) * d; if (!this.W.ok(gx, gz)) continue; const p = this.make(k && r.chance(.3) ? 'local' : arch, gx, gz, wrap(a + Math.PI)); if (!p) break; p.st = STAY; p.act = 1; p.actT = r() * 2; p.kx = gx; p.kz = gz; p.ky = p.yaw; if (first) { p.mate = first; first.mate ??= p } else first = p } return !!first }
   /** tables of the terraces around the player */ tables: { n: number; tx: Float32Array; tz: Float32Array } | null = null
   /** a customer on a terrace chair */
-  private get cap() { return this.max * ease(1, .85, .6, .4) }
+  private get cap() { return this.max * (this.busy ? ease(CROWDED, 1.15, .85, .6) : ease(1, .85, .6, .4)) }
+  /** the player is on the Rambla, along metres from its top, riding down to the sea or up */ private busy = false; private along = 0; private down = true
   seat(x: number, z: number, yaw: number) { if (this.count >= this.cap * 1.06) return false; let n = 0; for (const q of this.all) { if (Math.abs(q.x - x) < .45 && Math.abs(q.z - z) < .45) return false; if (q.act === 2) n++ } if (n > this.max * .34) return false; const r = this.E.r, u = r(), c = u < .45 ? 'sit_talk' : u < .65 ? 'sit_phone' : 'sit', p = this.make(pickArchetype(x, z, this.E.game.hour, r, 0), x, z, yaw, { clip: c, prop: c === 'sit_phone' ? 'phoneL' : c === 'sit' && r.chance(.5) ? 'cup' : null }); if (!p) return false; p.act = 2; p.rest = c; p.kx = x; p.kz = z; p.ky = yaw; if (p.prop === 'cup') this.crowd.overlay(p.id, 'drink', { mask: 'right' }); return true }
   waiter(x: number, z: number) { for (const q of this.all) if (q.act === 3 && Math.hypot(q.x - x, q.z - z) < 15) return false; if (!this.W.ok(x, z)) return false; const r = this.E.r, p = this.make(r.chance(.8) ? 'waiter' : 'chef', x, z, r() * 6.28); if (!p) return false; p.act = 3; p.actT = r() * 4; p.kx = x; p.kz = z; return true }
   private atSpot(s: Spot) {
@@ -80,7 +85,7 @@ export class People {
   // ---- geometry
   private cx = 0; private cz = 0; private cyaw = 0
   /** point of an edge at distance s from node n, side -1 (left) .. 1 (right) */
-  private carrot(e: number, n: number, s: number, side: number) { const W = this.W, f = W.A[e] === n, k = f ? 1 : -1, dx = W.DX[e] * k, dz = W.DZ[e] * k, r = f ? W.right(e) : W.left(e), l = f ? W.left(e) : W.right(e), o = side >= 0 ? side * Math.min(r, 3.2) : side * Math.min(l, 3.2); this.cx = W.X[n] + dx * s - dz * o; this.cz = W.Z[n] + dz * s + dx * o; this.cyaw = Math.atan2(dx, dz) }
+  private carrot(e: number, n: number, s: number, side: number) { const W = this.W, f = W.A[e] === n, k = f ? 1 : -1, dx = W.DX[e] * k, dz = W.DZ[e] * k, r = f ? W.right(e) : W.left(e), l = f ? W.left(e) : W.right(e), m = W.wide(e), o = side >= 0 ? side * Math.min(r, m) : side * Math.min(l, m); this.cx = W.X[n] + dx * s - dz * o; this.cz = W.Z[n] + dz * s + dx * o; this.cyaw = Math.atan2(dx, dz) }
   private hk(x: number, z: number) { return ((Math.imul(Math.floor(x / H), 73856093) ^ Math.imul(Math.floor(z / H), 19349663)) >>> 0) % HN }
   /** calls f for each person within r (r up to 2.4 m is fast) */
   around(x: number, z: number, r: number, f: (p: Person) => void) { for (const p of this.all) if (p.on && Math.hypot(p.x - x, p.z - z) < r) f(p) }
@@ -93,11 +98,12 @@ export class People {
   /** back to the graph from anywhere */
   toWalk(p: Person) { if (!p.on) return; if (p.keep) { p.st = CTRL; return } this.crowd.lookAt(p.id, null); p.t = 0; p.hurry = 1; p.rest = 'idle'; p.flag = false; if (p.mate && !p.chief && p.mate.on && p.mate.chief && Math.hypot(p.mate.x - p.x, p.mate.z - p.z) < 9 && p.mate.st <= PAUSE) { p.st = MATE; return } const W = this.W, h = W.nearest(p.x, p.z, 45); if (h.e < 0) { p.st = STAY; p.act = 0; p.kx = p.x; p.kz = p.z; return } p.e = h.e; const f = Math.sin(p.yaw) * W.DX[h.e] + Math.cos(p.yaw) * W.DZ[h.e] >= 0; p.from = f ? W.A[h.e] : W.B[h.e]; p.s = f ? h.t : W.L[h.e] - h.t; p.st = WALK; p.side = clamp((f ? -h.lat : h.lat) / 2.2, -.9, .95) }
   /** next street at node n */
-  private choose(p: Person, n: number) { const W = this.W, r = this.E.r, d = W.deg(n), pe = p.e, yaw = p.yaw; let tot = 0, best = -1, back = pe; for (let k = 0; k < d; k++) { const e = W.at(n, k); if (e === pe || W.shut[e]) continue; const s = W.A[e] === n ? 1 : -1, c = Math.sin(yaw) * W.DX[e] * s + Math.cos(yaw) * W.DZ[e] * s; let w = Math.exp(c * 2.2) * (W.K[e] === CROSS ? (W.L[e] > 34 ? .1 : .55) : W.K[e] === PED ? 1.7 : W.K[e] === PATH ? (p.runs ? 1.6 : .5) : 1); if (W.K[pe] === CROSS && W.K[e] === CROSS) w *= 3; if (W.deg(W.other(e, n)) < 2) w *= .1; tot += w; if (r() * tot < w) best = e } return best < 0 ? back : best }
+  private choose(p: Person, n: number) { const W = this.W, r = this.E.r, d = W.deg(n), pe = p.e, yaw = p.yaw, /** who strolls on the Rambla stays there */ stay = rambla(W.X[n], W.Z[n]).d < RAMBLA_W; let tot = 0, best = -1, back = pe; for (let k = 0; k < d; k++) { const e = W.at(n, k); if (e === pe || W.shut[e]) continue; const s = W.A[e] === n ? 1 : -1, c = Math.sin(yaw) * W.DX[e] * s + Math.cos(yaw) * W.DZ[e] * s; let w = Math.exp(c * 2.2) * (W.K[e] === CROSS ? (W.L[e] > 34 ? .1 : .55) : W.K[e] === PED ? 1.7 : W.K[e] === PATH ? (p.runs ? 1.6 : stay ? 2 : .5) : 1); if (W.K[pe] === CROSS && W.K[e] === CROSS) w *= 3; if (W.deg(W.other(e, n)) < 2) w *= .1; if (stay && rambla(W.X[W.other(e, n)], W.Z[W.other(e, n)]).d > RAMBLA_W) w *= .2; tot += w; if (r() * tot < w) best = e } return best < 0 ? back : best }
   // ---- frame
   update(dt: number) {
     const E = this.E; this.frame++; if (E.jumped) this.fill = true
     const h = this.head; h.fill(-1); for (let i = 0; i < this.all.length; i++) { const p = this.all[i], k = this.hk(p.x, p.z); this.nxt[i] = h[k]; h[k] = i }
+    const R = rambla(E.px, E.pz); this.busy = R.d < RAMBLA_W + 12; this.along = R.s; this.down = E.vx * .54 + E.vz * .84 >= 0
     this.target = Math.round(clamp(this.cap * crowdAt(E.px, E.pz, E.game.hour, E.rush), 8, this.cap))
     if (this.fill) { this.fill = false; for (let i = this.all.length - 1; i >= 0; i--) { const p = this.all[i]; if (!p.keep && E.dist(p.x, p.z) > 150) this.remove(p) } for (let k = 0; k < 2600 && this.count < this.target; k++) this.place(true) } else if (this.count < this.target) for (let k = 0; k < 3; k++) this.place(false)
     this.close.length = this.kerbs.length = 0; let near = 0

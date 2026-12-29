@@ -14,7 +14,7 @@ import { Helmets } from './helmets'
 import { Walk } from './walk'
 import { Roads } from './roads'
 import { Signals } from './signals'
-import { People } from './people'
+import { CROWDED, People } from './people'
 import { Reactions } from './reactions'
 import { Traffic } from './traffic'
 import { Parking } from './parking'
@@ -25,7 +25,7 @@ export interface Life extends GameSystem { env: Env; people: People; reactions: 
 const MAX: Record<string, number> = { ultra: 280, high: 250, medium: 200, low: 150 }
 export async function create(game: Game): Promise<GameSystem> {
   const ctx = game.ctx, off = new URLSearchParams(location.search).get('ai') ?? ''; await addClips(); const n = off.includes('p') ? 0 : MAX[ctx.quality]
-  const [crowd, phys, fleet, bikes] = await Promise.all([Crowd.load(ctx, { max: n + 80 }), PhysicsLite.create(), Fleet.load(ctx, { capacity: 768, far: 420, shadowFar: 90 }), off.includes('c') || ctx.quality === 'low' ? null : Cycles.load(ctx)]), rd = new Ragdolls(ctx, crowd, phys, { max: 10, patch: true })
+  const [crowd, phys, fleet, bikes] = await Promise.all([Crowd.load(ctx, { max: Math.round(n * CROWDED) + 80 }), PhysicsLite.create(), Fleet.load(ctx, { capacity: 768, far: 420, shadowFar: 90 }), off.includes('c') || ctx.quality === 'low' ? null : Cycles.load(ctx)]), rd = new Ragdolls(ctx, crowd, phys, { max: 10, patch: true })
   const E = new Env(game), W = new Walk(game.graph, game.city), S = new Signals(game.graph, game.street.furniture.signal), roads = new Roads(game.graph, game.city, S, game.street), B = new Belongings(ctx), H = new Helmets(ctx, 64), P = new People(E, crowd, W, S, n), R = new Reactions(E, P, rd, phys, B), T = new Traffic(E, fleet, roads, S, P, R, H, bikes)
   const C = new Terrace(E, P), M = new Movers(phys), K = new Parking(E, fleet, off.includes('k') ? [] : game.street.parked, R, game.street.furniture as any), G = new Police(E, fleet, roads, S, P, R, T, H, K); if (off.includes('t')) T.enabled = false; if (off.includes('g')) G.enabled = false
   W.block(((game as any).lm?.list ?? []).filter((l: any) => !l.minor).flatMap((l: any) => l.collide))
