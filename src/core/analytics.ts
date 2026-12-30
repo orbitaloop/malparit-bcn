@@ -5,7 +5,7 @@ import { LITE } from './ctx'
 import { EASE } from './ease'
 
 const ENDPOINT = 'https://eu.i.posthog.com/capture/'
-/** where the game is online */ const HOSTS = ['orbitaloop.github.io']
+/** the address of the game, and the first one, which sends everybody to it */ const HOSTS = ['malparit.simpleaistudio.com', 'orbitaloop.github.io']
 const params = new URLSearchParams(location.search)
 const enabled = (() => {
   try {

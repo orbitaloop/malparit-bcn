@@ -8,7 +8,7 @@ import { resolve } from 'node:path'
 // HMR is off on purpose: a reload of the whole city in the middle of a ride is worse than a manual one.
 // The heavy files come from this fast copy (Cloudflare Pages). When it does not answer, public/sw.js takes the ones next to the game. Another host: CDN=https://example.org/ npm run build. No fast copy: CDN= npm run build
 const CDN = process.env.CDN ?? 'https://malparit-bcn.pages.dev/'
-// Cookieless anonymous stats (only on orbitaloop.github.io). Forks can disable with: ANALYTICS_KEY= npm run build
+// Cookieless anonymous stats (only on malparit.simpleaistudio.com). Forks can disable with: ANALYTICS_KEY= npm run build
 const ANALYTICS = process.env.ANALYTICS_KEY ?? 'phc_BTcrbVbTCcn3xtVZEPMiMbD7ZaXSbpAeL66Y7fAG9ADA'
 export default defineConfig({
   plugins: [{ name: 'pack-city', apply: 'build', closeBundle() { pack(__dirname) } }, { name: 'insult-pages', configureServer: insultDev(__dirname, INSULTS), closeBundle() { insultPages(__dirname, INSULTS) } }],

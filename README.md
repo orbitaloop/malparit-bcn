@@ -13,13 +13,13 @@ A browser game, half open-world chaos, half love letter to a city. The map is no
 | ![Riding through a café terrace](docs/img/terrace.webp) | ![The beach](docs/img/beach.webp) |
 | ![A police motorbike has met a tree](docs/img/police.webp) | ![Shops in the Eixample](docs/img/shops.webp) |
 
-**Trailer, 32 seconds, with the sound on: [català](https://orbitaloop.github.io/malparit-bcn/press/trailer-ca.mp4), [castellano](https://orbitaloop.github.io/malparit-bcn/press/trailer-es.mp4), [English](https://orbitaloop.github.io/malparit-bcn/press/trailer-en.mp4), [français](https://orbitaloop.github.io/malparit-bcn/press/trailer-fr.mp4).** Or [20 more seconds](https://orbitaloop.github.io/malparit-bcn/clip.mp4).
+**Trailer, 32 seconds, with the sound on: [català](https://malparit.simpleaistudio.com/press/trailer-ca.mp4), [castellano](https://malparit.simpleaistudio.com/press/trailer-es.mp4), [English](https://malparit.simpleaistudio.com/press/trailer-en.mp4), [français](https://malparit.simpleaistudio.com/press/trailer-fr.mp4).** Or [20 more seconds](https://malparit.simpleaistudio.com/clip.mp4).
 
-Writing about the game? Everything is in the [press kit](https://orbitaloop.github.io/malparit-bcn/press/).
+Writing about the game? Everything is in the [press kit](https://malparit.simpleaistudio.com/press/).
 
 ## Play
 
-**In the browser: [orbitaloop.github.io/malparit-bcn](https://orbitaloop.github.io/malparit-bcn/)** (about 45 MB on a phone and 55 MB on a computer the first time, then the browser keeps the files; you can ride long before the end).
+**In the browser: [malparit.simpleaistudio.com](https://malparit.simpleaistudio.com/)** (about 45 MB on a phone and 55 MB on a computer the first time, then the browser keeps the files; you can ride long before the end).
 
 On your own machine, you need [Node.js](https://nodejs.org) 22.12 or later and a computer with a decent graphics chip.
 
